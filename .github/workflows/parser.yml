@@ -1,0 +1,72 @@
+name: Build
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: parser-job
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Xray binary
+        id: cache-xray
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/v2keylib/xray/v26.11.9
+          key: xray-v26.11.9-linux-64-${{ runner.os }}
+
+      - name: Download and Setup Xray
+        if: steps.cache-xray.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/v2keylib/xray/v26.11.9
+          wget -q https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
+          unzip -o -q Xray-linux-64.zip xray -d ~/.cache/v2keylib/xray/v26.11.9/
+          chmod +x ~/.cache/v2keylib/xray/v26.11.9/xray
+
+      - name: Run Parser
+        run: |
+          node src/main.js \
+            --concurrency 12 \
+            --max-latency 2000 \
+            --no-speed
+
+      - name: Commit and Push results
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+
+          # Stage ALL files in sub/ (additions, modifications, deletions),
+          # including ignored files (-f).
+          git add -A -f sub/ 2>/dev/null || true
+
+          # progress.json — эфемерный runtime-стейт, не коммитим
+          git reset -- sub/progress.json 2>/dev/null || true
+
+          if git diff --cached --quiet; then
+            echo "No changes in sub/ — nothing to commit"
+            exit 0
+          fi
+
+          git commit -m "Auto-update: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          git pull --no-rebase -X ours origin main || true
+
+          git push
