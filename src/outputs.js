@@ -86,7 +86,17 @@ export async function resolveAddresses(nodes, concurrency = 32) {
 }
 
 /**
- * Подменяет SNI. Reality-ноды пропускаются (SNI у них — часть протокола).
+ * Отфильтровать Reality-ноды.
+ * У Reality SNI — часть протокола (pbk/sid/spx), подменять его нельзя,
+ * поэтому в -sni варианты такие ноды не попадают.
+ */
+export function withoutReality(nodes) {
+  return nodes.filter(n => n.security !== 'reality');
+}
+
+/**
+ * Подменяет SNI. Reality-ноды пропускаются (defense: вызывающий код
+ * должен был уже отфильтровать их через withoutReality).
  * Ставит allowInsecure=true — как в server.mjs.
  */
 export function replaceSni(nodes, sni) {
@@ -106,16 +116,26 @@ export function replaceSni(nodes, sni) {
  * Возвращает Map<имя_файла, строковое_тело>.
  *
  * Файлы:
- *   default-ip, default-sni, default-ip-sni
- *   <proto>, <proto>-ip, <proto>-sni, <proto>-ip-sni  (для каждого присутствующего протокола)
+ *   default-ip
+ *   default-sni, default-ip-sni          — только НЕ-Reality ноды
+ *   <proto>, <proto>-ip                  — все ноды протокола
+ *   <proto>-sni, <proto>-ip-sni          — только НЕ-Reality ноды протокола
  */
 export async function generateVariants(nodes, sni) {
   const files = new Map();
   if (!nodes || nodes.length === 0) return files;
 
   const ipNodes = await resolveAddresses(nodes);
-  const sniNodes = sni ? replaceSni(nodes, sni) : null;
-  const ipSniNodes = sni ? replaceSni(ipNodes, sni) : null;
+
+  // -sni: сначала исключаем Reality, потом подменяем SNI
+  let sniNodes = null;
+  let ipSniNodes = null;
+  if (sni) {
+    const nonReality = withoutReality(nodes);
+    const nonRealityIp = withoutReality(ipNodes);
+    sniNodes = replaceSni(nonReality, sni);
+    ipSniNodes = replaceSni(nonRealityIp, sni);
+  }
 
   // Full-подмножество
   files.set('default-ip', renderAll(ipNodes));
