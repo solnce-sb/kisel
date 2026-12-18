@@ -267,34 +267,74 @@ btnMergeDownload.addEventListener('click', async () => {
   }
 });
 
-// --- Status: Last-Modified + count нод из default ---
+// --- Status ---
+// Время берём из progress.json / status.json (поле updatedAt — реальное время
+// окончания парсинга). Last-Modified на GitHub Pages — это время деплоя/CDN,
+// поэтому он только fallback.
+
+function relTime(ts) {
+  const ageMin = Math.floor((Date.now() - ts) / 60000);
+  if (ageMin < 1) return 'только что';
+  if (ageMin < 60) return `${ageMin} мин назад`;
+  if (ageMin < 1440) return `${Math.floor(ageMin / 60)} ч назад`;
+  return `${Math.floor(ageMin / 1440)} дн назад`;
+}
+
 async function fetchStatus() {
   const info = document.getElementById('status-info');
-  try {
-    const res = await fetch(LOCAL_SUB + 'default');
-    if (!res.ok) { info.textContent = 'Файл default недоступен'; return; }
-    const parts = [];
-    const lastMod = res.headers.get('Last-Modified');
-    if (lastMod) {
-      const date = new Date(lastMod);
-      const ageMin = Math.round((Date.now() - date.getTime()) / 60000);
-      const ageStr = ageMin < 1 ? 'только что'
-        : ageMin < 60 ? `${ageMin} мин назад`
-        : ageMin < 1440 ? `${Math.round(ageMin / 60)} ч назад`
-        : `${Math.round(ageMin / 1440)} дн назад`;
-      parts.push(`Обновлено: ${ageStr}`);
-    }
-    const text = await res.text();
-    const count = text.split('\n').filter(l => {
-      const t = l.trim();
-      return t && !t.startsWith('#') && t.includes('://');
-    }).length;
-    parts.push(`Нод: ${count}`);
-    info.textContent = parts.join(' · ');
-  } catch {
-    info.textContent = 'Не удалось проверить статус';
+  const bust = '?t=' + Date.now();
+  const parts = [];
+  let updatedAt = null;
+  let running = false;
+
+  // 1) точное время от парсера
+  for (const name of ['progress.json', 'status.json']) {
+    try {
+      const r = await fetch(LOCAL_SUB + name + bust, { cache: 'no-store' });
+      if (!r.ok) continue;
+      const ct = r.headers.get('Content-Type') || '';
+      if (ct.includes('html')) continue; // 404-заглушка Pages
+      const j = await r.json();
+      const ts = Number(j.updatedAt ?? j.updated_at ?? j.updated ?? 0);
+      if (Number.isFinite(ts) && ts > 0) {
+        updatedAt = ts;
+        running = j.status === 'running';
+        break;
+      }
+    } catch {}
   }
+
+  // 2) количество нод + fallback на Last-Modified
+  let count = null;
+  try {
+    const res = await fetch(LOCAL_SUB + 'default' + bust, { cache: 'no-store' });
+    if (res.ok) {
+      if (!updatedAt) {
+        const lm = res.headers.get('Last-Modified');
+        const t = lm ? Date.parse(lm) : NaN;
+        if (Number.isFinite(t)) updatedAt = t;
+      }
+      const text = await res.text();
+      count = text.split('\n').filter(l => {
+        const t = l.trim();
+        return t && !t.startsWith('#') && t.includes('://');
+      }).length;
+    } else if (!updatedAt) {
+      info.textContent = 'Файл default недоступен';
+      return;
+    }
+  } catch {}
+
+  // если парсер упал, progress.json мог остаться со status: running
+  if (running && updatedAt && Date.now() - updatedAt > 15 * 60000) running = false;
+
+  if (updatedAt) {
+    parts.push(running ? 'Идёт обновление…' : `Обновлено: ${relTime(updatedAt)}`);
+  }
+  if (count != null) parts.push(`Нод: ${count}`);
+  info.textContent = parts.length ? parts.join(' · ') : 'Не удалось проверить статус';
 }
+
 fetchStatus();
 setInterval(fetchStatus, 60000);
 
