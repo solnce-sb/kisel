@@ -57,10 +57,11 @@
   footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--border); }
   footer a { color: var(--accent); text-decoration: none; }
 
-  /* Статус: разбивка по протоколам */
+  /* Статус */
   #status-info { font-size: 13px; color: var(--muted); }
   .stats-total { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
   .stats-total b { color: var(--text); font-weight: 700; }
+  .stats-total .sep { color: #3a3a4a; margin: 0 8px; }
   .stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
   .stat-item { background: #1e1e2a; border: 1px solid var(--border); border-radius: 8px; padding: 10px 8px; text-align: center; }
   .stat-item.zero { opacity: 0.35; }
@@ -272,20 +273,60 @@ btnMergeDownload.addEventListener('click', async () => {
   }
 });
 
-// --- Статус: только разбивка по протоколам ---
+// --- Статус: разбивка по протоколам + время обновления ---
+function relTime(ts) {
+  const ageMin = Math.floor((Date.now() - ts) / 60000);
+  if (ageMin < 1) return 'только что';
+  if (ageMin < 60) return `${ageMin} мин назад`;
+  if (ageMin < 1440) return `${Math.floor(ageMin / 60)} ч назад`;
+  return `${Math.floor(ageMin / 1440)} дн назад`;
+}
+
 async function fetchStatus() {
   const info = document.getElementById('status-info');
   try {
+    let updatedAt = null;
+
+    // 1) progress.json / status.json — если реально JSON (не 404-заглушка Pages)
+    for (const name of ['progress.json', 'status.json']) {
+      try {
+        const r = await fetch(LOCAL_SUB + name, { cache: 'no-store' });
+        if (!r.ok) continue;
+        const ct = r.headers.get('Content-Type') || '';
+        if (!ct.includes('json')) continue;
+        const j = await r.json();
+        const ts = Number(j.updatedAt ?? j.updated_at ?? j.updated ?? 0);
+        if (Number.isFinite(ts) && ts > 0) { updatedAt = ts; break; }
+      } catch {}
+    }
+
+    // 2) default — БЕЗ ?t=... (иначе Pages отдаёт Last-Modified = сейчас)
     const res = await fetch(LOCAL_SUB + 'default', { cache: 'no-store' });
     if (!res.ok) {
       info.textContent = 'Файл default недоступен';
       return;
     }
+
+    if (!updatedAt) {
+      const lm = res.headers.get('Last-Modified');
+      const t = lm ? Date.parse(lm) : NaN;
+      if (Number.isFinite(t)) updatedAt = t;
+    }
+
     const text = await res.text();
+
+    // 3) #profile-updated: <ISO|unix> в шапке — если есть, приоритетнее
+    const m = text.match(/^#profile-updated:\s*(\S+)/m);
+    if (m) {
+      const v = m[1];
+      const t = /^\d+$/.test(v)
+        ? Number(v) * (v.length <= 10 ? 1000 : 1)
+        : Date.parse(v);
+      if (Number.isFinite(t)) updatedAt = t;
+    }
 
     const counts = { vless: 0, vmess: 0, trojan: 0, ss: 0, tuic: 0, hy2: 0, other: 0 };
     let total = 0;
-
     for (const line of text.split('\n')) {
       const t = line.trim();
       if (!t || t.startsWith('#') || !t.includes('://')) continue;
@@ -307,7 +348,11 @@ async function fetchStatus() {
     info.innerHTML = '';
     const totalEl = document.createElement('div');
     totalEl.className = 'stats-total';
-    totalEl.innerHTML = `Всего нод: <b>${total}</b>`;
+    let line = `Всего нод: <b>${total}</b>`;
+    if (updatedAt) {
+      line += `<span class="sep">·</span>Обновлено: <b>${relTime(updatedAt)}</b>`;
+    }
+    totalEl.innerHTML = line;
     info.appendChild(totalEl);
 
     const grid = document.createElement('div');
