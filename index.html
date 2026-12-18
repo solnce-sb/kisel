@@ -120,9 +120,7 @@
 
 <script>
 // ===== Базы =====
-// Публичная ссылка (для копирования в клиент) — GitHub Pages
 const PAGES_SUB = 'https://solnce-sb.github.io/kisel/sub/';
-// Внутренние fetch (статус, merge, sni.txt) — относительно текущей страницы
 const LOCAL_SUB = new URL('./sub/', window.location.href).href;
 
 const PROTOCOLS = ['vless', 'vmess', 'trojan', 'ss', 'tuic', 'hy2'];
@@ -209,7 +207,6 @@ btnMergeDownload.addEventListener('click', async () => {
   try {
     const suffix = getSuffix();
     const files = [...selected].map(p => p + suffix);
-    // fetch локально (same-origin), чтобы работало и без GitHub Pages
     const responses = await Promise.all(files.map(f => fetch(LOCAL_SUB + f)));
 
     const bad = responses.filter(r => !r.ok);
@@ -222,7 +219,6 @@ btnMergeDownload.addEventListener('click', async () => {
 
     const texts = await Promise.all(responses.map(r => r.text()));
 
-    // Заголовки берём из первого файла
     const headerLines = [];
     for (const line of texts[0].split('\n')) {
       if (line.trim().startsWith('#')) headerLines.push(line);
@@ -268,10 +264,6 @@ btnMergeDownload.addEventListener('click', async () => {
 });
 
 // --- Status ---
-// Время берём из progress.json / status.json (поле updatedAt — реальное время
-// окончания парсинга). Last-Modified на GitHub Pages — это время деплоя/CDN,
-// поэтому он только fallback.
-
 function relTime(ts) {
   const ageMin = Math.floor((Date.now() - ts) / 60000);
   if (ageMin < 1) return 'только что';
@@ -282,18 +274,17 @@ function relTime(ts) {
 
 async function fetchStatus() {
   const info = document.getElementById('status-info');
-  const bust = '?t=' + Date.now();
   const parts = [];
   let updatedAt = null;
   let running = false;
 
-  // 1) точное время от парсера
+  // 1) progress.json / status.json — только если реально JSON
   for (const name of ['progress.json', 'status.json']) {
     try {
-      const r = await fetch(LOCAL_SUB + name + bust, { cache: 'no-store' });
+      const r = await fetch(LOCAL_SUB + name, { cache: 'no-store' });
       if (!r.ok) continue;
       const ct = r.headers.get('Content-Type') || '';
-      if (ct.includes('html')) continue; // 404-заглушка Pages
+      if (!ct.includes('json')) continue;
       const j = await r.json();
       const ts = Number(j.updatedAt ?? j.updated_at ?? j.updated ?? 0);
       if (Number.isFinite(ts) && ts > 0) {
@@ -304,17 +295,32 @@ async function fetchStatus() {
     } catch {}
   }
 
-  // 2) количество нод + fallback на Last-Modified
+  // 2) default — БЕЗ ?t=..., иначе Pages/CDN отдаёт Last-Modified = сейчас
   let count = null;
   try {
-    const res = await fetch(LOCAL_SUB + 'default' + bust, { cache: 'no-store' });
+    const res = await fetch(LOCAL_SUB + 'default', { cache: 'no-store' });
     if (res.ok) {
+      const text = await res.text();
+
+      // 2a) если в шапке есть #profile-updated: <ISO|unix>
+      if (!updatedAt) {
+        const m = text.match(/^#profile-updated:\s*(\S+)/m);
+        if (m) {
+          const v = m[1];
+          const t = /^\d+$/.test(v)
+            ? Number(v) * (v.length <= 10 ? 1000 : 1)
+            : Date.parse(v);
+          if (Number.isFinite(t)) updatedAt = t;
+        }
+      }
+
+      // 2b) fallback — Last-Modified обычного URL
       if (!updatedAt) {
         const lm = res.headers.get('Last-Modified');
         const t = lm ? Date.parse(lm) : NaN;
         if (Number.isFinite(t)) updatedAt = t;
       }
-      const text = await res.text();
+
       count = text.split('\n').filter(l => {
         const t = l.trim();
         return t && !t.startsWith('#') && t.includes('://');
@@ -325,7 +331,6 @@ async function fetchStatus() {
     }
   } catch {}
 
-  // если парсер упал, progress.json мог остаться со status: running
   if (running && updatedAt && Date.now() - updatedAt > 15 * 60000) running = false;
 
   if (updatedAt) {
