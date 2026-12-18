@@ -1,0 +1,21 @@
+[limits]
+max_nodes = 0
+per_source = 0
+max_sources = 0
+concurrency = 8
+speed_concurrency = 1
+fetch_concurrency = 8
+retry_dead = 0
+
+[thresholds]
+max_latency_ms = 1000
+speed_mbps = 15.0
+node_timeout_secs = 20
+exit_timeout_secs = 20
+speed_timeout_secs = 20
+speed_bytes = 10000000
+
+[identity]
+name = "Kisel"
+announce = "Kisel - verified through Xray"
+sni_file = "sni.txt"
