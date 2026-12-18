@@ -86,23 +86,24 @@ export async function resolveAddresses(nodes, concurrency = 32) {
 }
 
 /**
- * Отфильтровать Reality-ноды.
- * У Reality SNI — часть протокола (pbk/sid/spx), подменять его нельзя,
- * поэтому в -sni варианты такие ноды не попадают.
+ * Оставить только ноды с TLS, где подмена SNI имеет смысл.
+ * Исключаются:
+ *  - reality (SNI — часть протокола, менять нельзя)
+ *  - none (ss без v2ray-plugin, plain vless/vmess без TLS — SNI не используется)
  */
-export function withoutReality(nodes) {
-  return nodes.filter(n => n.security !== 'reality');
+export function withTls(nodes) {
+  return nodes.filter(n => n.security === 'tls');
 }
 
 /**
- * Подменяет SNI. Reality-ноды пропускаются (defense: вызывающий код
- * должен был уже отфильтровать их через withoutReality).
+ * Подменяет SNI. Ноды без TLS пропускаются (defense: вызывающий код
+ * должен был уже отфильтровать их через withTls).
  * Ставит allowInsecure=true — как в server.mjs.
  */
 export function replaceSni(nodes, sni) {
   if (!sni) return nodes;
   return nodes.map(n => {
-    if (n.security === 'reality') return n;
+    if (n.security !== 'tls') return n;
     const c = cloneNode(n);
     c.sni = sni;
     if (c.extra && c.extra.peer) delete c.extra.peer;
@@ -117,9 +118,9 @@ export function replaceSni(nodes, sni) {
  *
  * Файлы:
  *   default-ip
- *   default-sni, default-ip-sni          — только НЕ-Reality ноды
+ *   default-sni, default-ip-sni          — только TLS-ноды (не Reality, не none)
  *   <proto>, <proto>-ip                  — все ноды протокола
- *   <proto>-sni, <proto>-ip-sni          — только НЕ-Reality ноды протокола
+ *   <proto>-sni, <proto>-ip-sni          — только TLS-ноды протокола
  */
 export async function generateVariants(nodes, sni) {
   const files = new Map();
@@ -127,14 +128,14 @@ export async function generateVariants(nodes, sni) {
 
   const ipNodes = await resolveAddresses(nodes);
 
-  // -sni: сначала исключаем Reality, потом подменяем SNI
+  // -sni: сначала оставляем только TLS, потом подменяем SNI
   let sniNodes = null;
   let ipSniNodes = null;
   if (sni) {
-    const nonReality = withoutReality(nodes);
-    const nonRealityIp = withoutReality(ipNodes);
-    sniNodes = replaceSni(nonReality, sni);
-    ipSniNodes = replaceSni(nonRealityIp, sni);
+    const tlsNodes = withTls(nodes);
+    const tlsNodesIp = withTls(ipNodes);
+    sniNodes = replaceSni(tlsNodes, sni);
+    ipSniNodes = replaceSni(tlsNodesIp, sni);
   }
 
   // Full-подмножество
