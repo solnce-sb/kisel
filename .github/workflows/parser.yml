@@ -48,8 +48,8 @@ jobs:
           # FIX: max-latency 2000 → 2500 (медиана из 3 + fallback URL отсекают случайный шум).
           # --no-speed оставляем: speed-тест на GitHub runner — шум.
           node src/main.js \
-            --concurrency 6 \
-            --max-latency 2500 \
+            --concurrency 2 \
+            --max-latency 5000 \
             --no-speed
 
       - name: Commit and Push results
