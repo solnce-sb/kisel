@@ -227,12 +227,30 @@ export class Tunnel {
       await execFileAsync('curl', [
         '-sS', '-o', '/dev/null', '--max-time', String(secs),
         '-H', `Range: bytes=0-${Math.max(0, bytes - 1)}`,
-        '--socks5', this.socks,
+        // FIX: --socks5 → --socks5-hostname (DNS на стороне прокси, а не локально).
+        '--socks5-hostname', this.socks,
         '-A', 'v2keylib/0.1',
         url,
       ], { timeout: (secs + 2) * 1000 });
       return Date.now() - started;
     } catch (e) { return null; }
+  }
+
+  // FIX: новый метод — медиана из N замеров с fast-fail на первом.
+  // Первый запрос — с укороченным таймаутом (быстро отсеиваем мёртвые).
+  // Возвращает null, если меньше 2 успешных замеров.
+  async latencyMedian(url, tries = 3, timeoutMs = 8_000) {
+    const quick = Math.min(timeoutMs, 5000);
+    const times = [];
+    for (let i = 0; i < tries; i++) {
+      const t = await this.latency(url, 1_000_000, i === 0 ? quick : timeoutMs);
+      if (t != null) times.push(t);
+      else if (i === 0) return null;
+      if (i < tries - 1) await new Promise(r => setTimeout(r, 200));
+    }
+    if (times.length < 2) return null;
+    times.sort((a, b) => a - b);
+    return times[Math.floor(times.length / 2)];
   }
 
   async speed(urls, targetBytes = 8_000_000, timeoutMs = 20_000) {
@@ -249,7 +267,8 @@ export class Tunnel {
       const { stdout } = await execFileAsync('curl', [
         '-sS', '-o', '/dev/null', '--max-time', String(secs),
         '-H', `Range: bytes=0-${Math.max(0, target - 1)}`,
-        '--socks5', this.socks,
+        // FIX: --socks5 → --socks5-hostname.
+        '--socks5-hostname', this.socks,
         '-A', 'v2keylib/0.1',
         '-w', '%{speed_download}',
         url,
@@ -348,7 +367,8 @@ export async function exitIpViaSocks(socksAddr, timeoutMs = 10_000) {
     try {
       const { stdout } = await execFileAsync('curl', [
         '-sS', '--max-time', String(timeoutSec),
-        '--socks5', socksAddr,
+        // FIX: --socks5 → --socks5-hostname (важно для api.country.is и api.ipify).
+        '--socks5-hostname', socksAddr,
         '-A', 'v2keylib/0.1',
         url,
       ], { timeout: (timeoutSec + 2) * 1000, maxBuffer: 64 * 1024 });
