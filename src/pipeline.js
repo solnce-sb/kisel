@@ -12,10 +12,18 @@ import { renderAll } from './v2keylib.js';
 import { renderXrayConfig } from './xray.js';
 import { writeText, readText, fileExists } from './util.js';
 import { cleanLabel } from './naming.js';
-import { loadSni, generateVariants } from './outputs.js';   // ← NEW
+import { loadSni, generateVariants } from './outputs.js';
 
 const MAX_SOURCE_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 40_000;
+
+// FIX: fallback URL для latency-теста. Если основной settings.latencyUrl
+// заблокирован конкретным прокси — пробуем следующие.
+const LATENCY_URL_FALLBACKS = [
+  'https://www.gstatic.com/generate_204',
+  'https://cp.cloudflare.com/generate_204',
+  'https://captive.apple.com/hotspot-detect.html',
+];
 
 const PROGRESS_FILE = 'progress.json';
 let _lastProgressWrite = 0;
@@ -172,6 +180,17 @@ export async function run(settings) {
     if (!settings.quiet && b != null) console.error(`baseline: ${b.toFixed(1)} Mbit/s, threshold ${outcome.thresholdMbps.toFixed(1)}`);
   }
 
+  // FIX: real IP один раз — для детекта утечек (exit == real).
+  let realIp = null;
+  try {
+    const r = await fetch('http://ip-api.com/json/?fields=query', { signal: AbortSignal.timeout(5000) });
+    const j = await r.json();
+    realIp = j.query || null;
+    if (!settings.quiet && realIp) console.error(`real IP: ${realIp}`);
+  } catch (e) {
+    if (!settings.quiet) console.error(`cannot detect real IP: ${e.message}`);
+  }
+
   const publish = [];
   const dead = [];
   const blacklisted = [];
@@ -248,8 +267,14 @@ export async function run(settings) {
             (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
           );
 
-          latency = await tunnel.latency(settings.latencyUrl, 1_000_000, settings.latencyTimeout);
-          if (latency == null) { dead.push({ cand, reason: 'no latency (URL test failed)' }); tunnel.close(); continue; }
+          // FIX: multi-URL fallback + медиана из 3 замеров с fast-fail на первом.
+          const urls = [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
+          latency = null;
+          for (const url of urls) {
+            latency = await tunnel.latencyMedian(url, 3, settings.latencyTimeout);
+            if (latency != null) break;
+          }
+          if (latency == null) { dead.push({ cand, reason: 'no latency (all URLs failed)' }); tunnel.close(); continue; }
           if (settings.maxLatencyMs > 0 && latency > settings.maxLatencyMs) {
             dead.push({ cand, reason: `latency ${latency}ms > ${settings.maxLatencyMs}ms` });
             tunnel.close(); continue;
@@ -257,6 +282,13 @@ export async function run(settings) {
 
           exit = await withTimeout(tunnel.exitIp(), settings.exitTimeout, () => new Error('exit timeout'));
           if (!exit) { dead.push({ cand, reason: 'no exit ip' }); tunnel.close(); continue; }
+
+          // FIX: IP-leak check — exit IP не должен совпадать с real IP.
+          if (realIp && exit.ip === realIp) {
+            dead.push({ cand, reason: 'ip leak (exit == real)' });
+            tunnel.close(); continue;
+          }
+
           alive.push(cand);
           const exitBl = exitHit(exit.ip, blacklist);
           if (exitBl) { blacklisted.push({ cand, hit: exitBl }); tunnel.close(); continue; }
@@ -276,6 +308,8 @@ export async function run(settings) {
           dead.push({ cand, reason: e.message || String(e) });
         } finally {
           if (tunnel) tunnel.close();
+          // FIX: джиттер между пробами (0.5–2.5 с) — снижает rate-limit на стороне прокси.
+          await sleep(500 + Math.random() * 2000);
         }
       }
     }
@@ -393,10 +427,9 @@ const DEFAULT_HEADERS = [
   "#profile-update-interval: 1",
   "#profile-web-page-url: https://t.me/bober41",
   "#support-url: https://t.me/c/2068969949/5",
-  "#announce: base64: 0J/QviDRgNCw0LHQvtGC0LUg0L/QvtC00L/QuNGB0LrQuCDQvtCx0YDQsNGJ0LDRgtGM0YHRjyDQsiDRgtGA0LXQv9Cw0LvQutGDINGBINGC0LXQs9C+0LwgQGJvYmVyNDE=",
+  "#announce: base64: 0J/QviDRgNCw0LHQvtGC0LUg0L/QvtC00L/QuNGB0LrQuCDQvtCx0YDQsNGJ0LDRgtGM0YHRjyDQsiDRgtGA0LXQv9Cw0LvQutGDINGB0YLRgNC10LHRg9C10YIg0L/QvtC00L/QuNGB0LrQuCDQvtCx0YDQsNGJ0LDRgtGM0YHRjyDQsiDRgtGA0LXQv9Cw0LvQutGDINGB0YEg0YLQtdCz0L7QvCBAbW9iZXI0MQ==",
 ].join('\n') + '\n';
 
-// =============== MODIFIED ===============
 async function writeOutputs(settings, outcome, nodes, stats, extra) {
   const outDir = settings.outDir;
   fs.mkdirSync(outDir, { recursive: true });
@@ -430,10 +463,8 @@ async function writeOutputs(settings, outcome, nodes, stats, extra) {
     console.error(`  guard passed: ${sourcesOk}/${sourcesTotal} sources OK, ${linkLines.length} links written`);
   }
 
-  // Полная подписка (как раньше)
   writeText(path.join(outDir, 'default'), DEFAULT_HEADERS + links);
 
-  // ===== Варианты =====
   const sni = loadSni(settings.sniFile);
   try {
     const variants = await generateVariants(nodes, sni);
@@ -460,7 +491,6 @@ async function writeOutputs(settings, outcome, nodes, stats, extra) {
     console.error(`WARNING: renderXrayConfig failed (${e.message}), meta.json not updated.`);
   }
 }
-// ========================================
 
 function writeDeadAndReport(outDir, stats, extra) {
   const deadLines = [];
