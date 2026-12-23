@@ -10,7 +10,8 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # FIX: 120 → 150 — медиана + fallback URL + джиттер увеличили время.
+    timeout-minutes: 150
     permissions:
       contents: write
 
@@ -43,9 +44,12 @@ jobs:
 
       - name: Run Parser
         run: |
+          # FIX: concurrency 12 → 6 (меньше CPU-контеншна на раннере, честнее замеры).
+          # FIX: max-latency 2000 → 2500 (медиана из 3 + fallback URL отсекают случайный шум).
+          # --no-speed оставляем: speed-тест на GitHub runner — шум.
           node src/main.js \
-            --concurrency 12 \
-            --max-latency 2000 \
+            --concurrency 6 \
+            --max-latency 2500 \
             --no-speed
 
       - name: Commit and Push results
@@ -53,11 +57,7 @@ jobs:
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
 
-          # Stage ALL files in sub/ (additions, modifications, deletions),
-          # including ignored files (-f).
           git add -A -f sub/ 2>/dev/null || true
-
-          # progress.json — эфемерный runtime-стейт, не коммитим
           git reset -- sub/progress.json 2>/dev/null || true
 
           if git diff --cached --quiet; then
