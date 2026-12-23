@@ -1,18 +1,22 @@
+# FIX: concurrency 8 → 1. Для запуска локально (./start.sh).
+# Через GitHub Actions переопределяется флагом --concurrency (см. yml).
 [limits]
 max_nodes = 0
 per_source = 0
 max_sources = 0
-concurrency = 8
+concurrency = 1
 speed_concurrency = 1
 fetch_concurrency = 8
 retry_dead = 0
 
+# FIX: max_latency_ms 1000 → 2500 (меньше ложных "мёртвых" при медиане).
+# FIX: таймауты 20 → 30 секунд.
 [thresholds]
-max_latency_ms = 1000
+max_latency_ms = 2500
 speed_mbps = 15.0
-node_timeout_secs = 20
-exit_timeout_secs = 20
-speed_timeout_secs = 20
+node_timeout_secs = 30
+exit_timeout_secs = 30
+speed_timeout_secs = 30
 speed_bytes = 10000000
 
 [identity]
