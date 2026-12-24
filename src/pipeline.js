@@ -425,10 +425,9 @@ function uniqueDigits(taken) {
 const DEFAULT_HEADERS = [
   "#profile-title: @bober41🖤",
   "#profile-update-interval: 1",
-  "#profile-web-page-url: https://t.me/bober41",
-  "#support-url: https://t.me/bober41",
-  "#announce-url: https://boosty.to/ddani97/donate",
-  "#announce: Подписка-парсер от @bober41🖤. По вопросам работы подписки обращайтесь в Telegram.",
+  "#profile-web-page-url: https://boosty.to/ddani97/donate",
+  "#support-url: https://t.me/c/2068969949/5",
+  "#announce: По вопросам работы подписки обращайтесь в трепалку. При желании можете поддержать проект через сайт",
 ].join('\n') + '\n';
 
 async function writeOutputs(settings, outcome, nodes, stats, extra) {
