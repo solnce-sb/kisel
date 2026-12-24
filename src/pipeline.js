@@ -423,12 +423,12 @@ function uniqueDigits(taken) {
 }
 
 const DEFAULT_HEADERS = [
-  "#profile-title: Подписка-парсер от @bober41🖤",
+  "#profile-title: @bober41🖤",
   "#profile-update-interval: 1",
   "#profile-web-page-url: https://t.me/bober41",
-  "#support-url: https://t.me/c/2068969949/5",
+  "#support-url: https://t.me/bober41",
   "#announce-url: https://boosty.to/ddani97/donate",
-  "#announce: base64: 0J/QviDQstC+0L/RgNC+0YHQsNC8INGB0LLRj9C30LDQvdC90YvQvCDRgSAg0L/QvtC00L/QuNGB0LrQvtC5INC+0LHRgNCw0YnQsNC50YLQtdGB0Ywg0LIg0YLRgNC10L/QsNC70LrRgyDRgSDRgtC10LPQvtC8IEBib2JlcjQxICwg0KPQstCw0LbQsNC10LzRi9C1INC/0L7Qu9GM0LfQvtCy0LDRgtC10LvQuCDQv9C+0LTQtNC10YDQttC40YLQtSDQv9C+0LbQsNC70YPQudGB0YLQsCDQv9C+0LTQv9C40YHQutGDINC00L7QvdCw0YLQvtC8INC90LAgYm9vc3R5LCDRjdGC0L4g0L/QvtC80L7QttC10YIg0LTQsNC70YzQvdC10LnRiNC10LzRgyDRgdGD0YnQtdGB0YLQstC+0LLQsNC90LjRjiDQtNCw0L3QvdC+0Lkg0L/QvtC00L/QuNGB0LrQuCDQuCDQv9GA0LjQtNCw0YHRgiDQvNC+0YLQuNCy0LDRhtC40Lgg0L3QtSDQt9Cw0LHRgNCw0YHRi9Cy0LDRgtGMINC10LUu",
+  "#announce: Подписка-парсер от @bober41🖤. По вопросам работы подписки обращайтесь в Telegram.",
 ].join('\n') + '\n';
 
 async function writeOutputs(settings, outcome, nodes, stats, extra) {
