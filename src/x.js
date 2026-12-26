@@ -1,2 +1,0 @@
-// src/x.js
-export const VLESS_CONFIG = "vless://ff2f2b3d-e0a3-4801-a332-da19745ad24e@eu53.cdn77.icu:443?encryption=none&type=tcp&security=reality&sni=eu53.cdn77.icu&fp=firefox&pbk=EltWI8AOqkN8lMjRycweRRoFRah5hu6xiKtgBmQOdE8&sid=1ed136481e0ede74#%20%F0%9F%87%B7%F0%9F%87%BA%20%D0%A0%D0%BE%D1%81%D1%81%D0%B8%D1%8F%20%D0%A1%D0%B0%D0%BD%D0%BA%D1%82-%D0%9F%D0%B5%D1%82%D0%B5%D1%80%D0%B1%D1%83%D1%80%D0%B3";
