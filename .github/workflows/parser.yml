@@ -1,0 +1,106 @@
+name: Build
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: parser-job
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    # FIX: 120 → 150 — медиана + fallback URL + джиттер увеличили время.
+    timeout-minutes: 150
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Xray binary
+        id: cache-xray
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/v2keylib/xray/v26.11.9
+          key: xray-v26.11.9-linux-64-${{ runner.os }}
+
+      - name: Download and Setup Xray
+        if: steps.cache-xray.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/v2keylib/xray/v26.11.9
+          wget -q https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
+          unzip -o -q Xray-linux-64.zip xray -d ~/.cache/v2keylib/xray/v26.11.9/
+          chmod +x ~/.cache/v2keylib/xray/v26.11.9/xray
+
+      - name: Run Parser
+        env:
+          UPSTREAM_PROXY: ${{ secrets.UPSTREAM_PROXY }}
+        run: |
+          # Upstream-прокси берётся из Repository Secret UPSTREAM_PROXY.
+          # Если секрет не задан (форк, локальный запуск) — фича выключена,
+          # парсер работает напрямую с раннера.
+          #
+          # GitHub Actions сам маскирует secrets.* в логах как ***.
+          # Дополнительная маскировка через ::add-mask:: — defense in depth.
+          if [ -n "$UPSTREAM_PROXY" ]; then
+            echo "::add-mask::$UPSTREAM_PROXY"
+            echo "upstream: using secret UPSTREAM_PROXY"
+          else
+            echo "upstream: secret not set — parser will run direct (no chain)"
+          fi
+
+          ARGS=(--concurrency 10 --max-latency 5000 --no-speed)
+          if [ -n "$UPSTREAM_PROXY" ]; then
+            ARGS+=(--upstream-proxy "$UPSTREAM_PROXY")
+          fi
+
+          node src/main.js "${ARGS[@]}"
+
+      - name: Upload probe log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-log
+          path: sub/probe.log
+          if-no-files-found: ignore
+
+      - name: Commit and Push results
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+
+          git add -A -f sub/ 2>/dev/null || true
+          # progress.json — эфемерный, в репо не нужен
+          git reset -- sub/progress.json 2>/dev/null || true
+          # probe.log идёт в artifacts, в git его не коммитим
+          git reset -- sub/probe.log 2>/dev/null || true
+
+          if git diff --cached --quiet; then
+            echo "No changes in sub/ — nothing to commit"
+            exit 0
+          fi
+
+          git commit -m "Auto-update: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          # Fetch, then merge preferring our sub/* content.
+          # -X ours handles regular content conflicts.
+          # Modify/delete conflicts need explicit staging of our version.
+          git fetch origin main
+          if ! git merge --no-edit -X ours origin/main; then
+            echo "Conflict during merge — keeping local sub/*"
+            git checkout --ours -- sub/ 2>/dev/null || true
+            git add sub/ 2>/dev/null || true
+            git commit --no-edit
+          fi
+
+          git push
