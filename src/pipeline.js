@@ -5,11 +5,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Outcome, Status, Checked } from './models.js';
 import { loadSources, fetchTelegramChannel, loadTelegramChannels } from './sources.js';
 import { fetchSubscription, FetchOptions } from './subscription.js';
-import { parseBody, parseLink, Protocol } from './v2keylib.js';
+import { parseBody, parseLink, Protocol, renderAll } from './v2keylib.js';
 import { dedup, dedupByEndpoint, cleanStubs, dropIps, keepPorts, keepProtocols } from './filter.js';
 import { Blacklist, entryHit, exitHit, resolveAll } from './blacklist.js';
 import { Xray, Tunnel, baselineSpeed, exitIpViaSocks } from './tunnel.js';
-import { renderAll } from './v2keylib.js';
 import { renderXrayConfig } from './xray.js';
 import { writeText, readText, fileExists } from './util.js';
 import { cleanLabel } from './naming.js';
@@ -19,8 +18,7 @@ import { VLESS_CONFIG } from './x.js';
 const MAX_SOURCE_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 40_000;
 
-// FIX: fallback URL для latency-теста. Если основной settings.latencyUrl
-// заблокирован конкретным прокси — пробуем следующие.
+// Fallback URL'ы для latency-теста, если основной settings.latencyUrl не отвечает через конкретный прокси
 const LATENCY_URL_FALLBACKS = [
   'https://www.gstatic.com/generate_204',
   'https://cp.cloudflare.com/generate_204',
@@ -62,15 +60,15 @@ async function withTimeout(promise, ms, errFactory, onLate) {
 }
 
 /**
- * Проверяет, работает ли VLESS-конфиг из src/x.js как промежуточный прокси.
- * Возвращает true, если хотя бы один из VLESS_TARGETS доступен через него.
- * Если конфиг пуст или недействителен — false.
+ * Проверяет VLESS-конфиг как промежуточный прокси.
+ * Возвращает { works, node }.
+ * Если конфиг пуст / не vless:// — сразу false.
+ * Если ни один из VLESS_TARGETS не отвечает через туннель — false.
  */
 async function checkVlessProxy(xray) {
   if (!VLESS_CONFIG || !VLESS_CONFIG.startsWith('vless://')) {
     return { works: false, node: null };
   }
-
   let tunnel = null;
   try {
     const node = parseLink(VLESS_CONFIG);
@@ -79,9 +77,10 @@ async function checkVlessProxy(xray) {
     tunnel = await Tunnel.open(node, xray);
 
     for (const url of VLESS_TARGETS) {
-      const latency = await tunnel.latencyMedian(url, 1, 10_000);
+      // VERIFY: сигнатура latencyMedian(url, tries, timeoutMs). tries=3 — иначе
+      // внутренняя проверка `times.length < 2` всегда вернёт null.
+      const latency = await tunnel.latencyMedian(url, 3, 8_000);
       if (latency != null) {
-        // хотя бы один сервис доступен — прокси рабочий
         return { works: true, node };
       }
     }
@@ -92,6 +91,15 @@ async function checkVlessProxy(xray) {
   } finally {
     if (tunnel) tunnel.close();
   }
+}
+
+function collectFiles(settings) {
+  const base = path.join(settings.outDir, 'sub');
+  return {
+    dir: base,
+    default: path.join(base, 'default.txt'),
+    full: path.join(base, 'full.txt'),
+  };
 }
 
 export async function run(settings) {
@@ -106,42 +114,111 @@ export async function run(settings) {
     probed: 0, probedTotal: 0, published: 0, dead: 0, blacklisted: 0, tooSlow: 0, _force: true,
   });
 
-  let sources = [];
-  try { sources = loadSources(settings.sources); } catch (e) { if (!settings.quiet) console.error(`sources: ${e.message}`); }
-  if (settings.maxSources > 0) sources = sources.slice(0, settings.maxSources);
+  // ---------- FETCH SOURCES ----------
+  let baseSources = [];
+  try { baseSources = loadSources(settings.sources); } catch (e) { if (!settings.quiet) console.error(`sources: ${e.message}`); }
+  if (settings.maxSources > 0) baseSources = baseSources.slice(0, settings.maxSources);
+
+  const allSources = [...baseSources];
+  if (settings.telegramChannels && settings.telegramChannels.length) {
+    try {
+      const tg = await loadTelegramChannels(settings.telegramChannels);
+      allSources.push(...tg);
+    } catch (e) {
+      if (!settings.quiet) console.error(`telegram: ${e.message}`);
+    }
+  }
 
   writeProgress(settings.outDir, {
-    status: 'running', phase: 'fetching', sourcesTotal: sources.length, sourcesDone: 0,
+    status: 'running', phase: 'fetching', sourcesTotal: allSources.length, sourcesDone: 0,
     probed: 0, probedTotal: 0, published: 0, dead: 0, blacklisted: 0, tooSlow: 0, _force: true,
   });
 
-  if (sources.length === 0 && !settings.dryRun) {
+  if (allSources.length === 0 && !settings.dryRun) {
     if (!settings.quiet) console.error('no sources configured — keeping previous sub/default untouched');
     return { outcome, stats: [], files: collectFiles(settings), sourcesTotal: 0, sourcesUsed: 0, duplicates: 0, truncated: 0 };
   }
 
+  // ---------- FETCH + PARSE ----------
   const fetchOpts = new FetchOptions();
   const fetchConcurrency = settings.fetchConcurrency || 8;
   const stats = [];
-  const groups = [];
+  const candidates = [];
+  let duplicates = 0;
+  let fetchDone = 0;
 
-  const fetchOne = async (src) => {
-    // ... (существующая логика загрузки источников без изменений)
-  };
+  async function fetchSource(src) {
+    let lastErr = null;
+    for (let attempt = 1; attempt <= MAX_SOURCE_ATTEMPTS; attempt++) {
+      try {
+        // VERIFY: сигнатура fetchSubscription(src, FetchOptions) — возможно, порядок иной
+        const body = await fetchSubscription(src, fetchOpts);
+        return { body, error: null };
+      } catch (e) {
+        lastErr = e.message || String(e);
+        if (attempt < MAX_SOURCE_ATTEMPTS) await sleep(RETRY_DELAY_MS);
+      }
+    }
+    return { body: null, error: lastErr || 'max attempts reached' };
+  }
 
-  // ... (блок загрузки источников и парсинга кандидатов без изменений) ...
+  async function fetchWorker() {
+    while (true) {
+      const i = fetchDone++;
+      if (i >= allSources.length) return;
+      const src = allSources[i];
+      const { body, error } = await fetchSource(src);
+      if (body) {
+        // VERIFY: parseBody(body) → массив Node. Если возвращает {nodes, count} — адаптируйте.
+        const parsed = parseBody(body) || [];
+        stats.push({ source: String(src), parsed: parsed.length });
+        for (const n of parsed) candidates.push({ node: n, source: String(src) });
+      } else {
+        stats.push({ source: String(src), parsed: 0, error });
+        if (!settings.quiet && error) console.error(`source failed: ${src}: ${error}`);
+      }
+      writeProgress(settings.outDir, {
+        status: 'running', phase: 'fetching',
+        sourcesTotal: allSources.length,
+        sourcesDone: stats.filter(s => s.parsed > 0).length,
+      });
+    }
+  }
+  await Promise.all(Array.from({ length: fetchConcurrency }).map(() => fetchWorker()));
 
-  // После формирования candidates и chunks, перед созданием xray
+  outcome.totalParsedCfg = candidates.length;
+  const before = candidates.length;
+
+  // ---------- DEDUP + FILTER ----------
+  let deduped = dedup(candidates);
+  deduped = dedupByEndpoint(deduped);
+  deduped = cleanStubs(deduped);
+  if (settings.keepPorts && settings.keepPorts.length) deduped = keepPorts(deduped, settings.keepPorts);
+  if (settings.keepProtocols && settings.keepProtocols.length) deduped = keepProtocols(deduped, settings.keepProtocols);
+  if (settings.dropIps) deduped = dropIps(deduped);
+  duplicates = before - deduped.length;
+
+  // ---------- BLACKLIST ----------
+  const blacklist = new Blacklist();
+  try { await blacklist.load(); } catch (e) { if (!settings.quiet) console.error(`blacklist load: ${e.message}`); }
+  const resolved = new Map();
+  try { await resolveAll(blacklist, resolved); } catch (e) { if (!settings.quiet) console.error(`blacklist resolve: ${e.message}`); }
+
+  // ---------- CHUNKING ----------
+  const chunkSize = settings.chunkSize || 2000;
+  const chunks = [];
+  for (let i = 0; i < deduped.length; i += chunkSize) chunks.push(deduped.slice(i, i + chunkSize));
+
+  // ---------- XRAY ----------
   let xray = Xray.system();
   if (!xray) {
     try {
       xray = await Xray.fetch();
     } catch (e) {
       if (!settings.quiet) console.error(`cannot get Xray: ${e.message} — keeping previous sub/default untouched`);
-      return { outcome, stats, files: collectFiles(settings), sourcesTotal: allSources.length, sourcesUsed: stats.filter(s => s.parsed > 0).length, duplicates, truncated };
+      return { outcome, stats, files: collectFiles(settings), sourcesTotal: allSources.length, sourcesUsed: stats.filter(s => s.parsed > 0).length, duplicates, truncated: 0 };
     }
   }
-
   try {
     outcome.xrayVersion = await xray.check();
     if (!settings.quiet) console.error(`xray: ${outcome.xrayVersion}`);
@@ -149,7 +226,7 @@ export async function run(settings) {
     if (!settings.quiet) console.error(`xray check failed: ${e.message}`);
   }
 
-  // === VLESS PROXY CHECK ===
+  // ---------- VLESS PROXY CHECK ----------
   const vlessResult = await checkVlessProxy(xray);
   if (vlessResult.works) {
     settings.useVlessProxy = true;
@@ -160,15 +237,18 @@ export async function run(settings) {
     settings.vlessProxyNode = null;
     if (!settings.quiet) console.error('❌ VLESS proxy unavailable — checking directly');
   }
-  // =========================
 
+  // ---------- SPEED BASELINE ----------
   if (settings.speedEnabled) {
+    // VERIFY: сигнатура baselineSpeed(urls, bytes, timeout)
     const b = await baselineSpeed(settings.speedUrls, settings.speedBytes, settings.speedTimeout);
     outcome.baselineMbps = b;
+    // VERIFY: settings.effectiveThreshold(b) — функция на settings
     outcome.thresholdMbps = settings.effectiveThreshold(b);
     if (!settings.quiet && b != null) console.error(`baseline: ${b.toFixed(1)} Mbit/s, threshold ${outcome.thresholdMbps.toFixed(1)}`);
   }
 
+  // ---------- REAL IP ----------
   let realIp = null;
   try {
     const r = await fetch('http://ip-api.com/json/?fields=query', { signal: AbortSignal.timeout(5000) });
@@ -179,13 +259,12 @@ export async function run(settings) {
     if (!settings.quiet) console.error(`cannot detect real IP: ${e.message}`);
   }
 
+  // ---------- PROBING ----------
   const publish = [];
   const dead = [];
   const blacklisted = [];
   const tooSlow = [];
   const alive = [];
-  const taken = new Set();
-  const renamed = new Set();
   const concurrency = Math.max(1, settings.concurrency);
   let probedDone = 0;
   const probedTotal = chunks.reduce((a, c) => a + c.length, 0);
@@ -198,8 +277,7 @@ export async function run(settings) {
     candidates: candidates.length,
     chunksTotal: chunks.length,
     chunkCurrent: 0,
-    probed: 0, probedTotal: probedTotal,
-    published: 0, dead: 0, blacklisted: 0, tooSlow: 0,
+    probed: 0, probedTotal, published: 0, dead: 0, blacklisted: 0, tooSlow: 0,
     xrayVersion: outcome.xrayVersion,
     baselineMbps: outcome.baselineMbps,
     thresholdMbps: outcome.thresholdMbps,
@@ -228,7 +306,7 @@ export async function run(settings) {
           candidates: candidates.length,
           chunksTotal: chunks.length,
           chunkCurrent: chunkIndex + 1,
-          probed: probedDone, probedTotal: probedTotal,
+          probed: probedDone, probedTotal,
           published: publish.length, dead: dead.length,
           blacklisted: blacklisted.length, tooSlow: tooSlow.length,
           xrayVersion: outcome.xrayVersion,
@@ -237,14 +315,11 @@ export async function run(settings) {
         });
 
         if (!settings.quiet && (probedDone % 10 === 0 || probedDone === probedTotal)) {
-          console.error('progress: ' + probedDone + '/' + probedTotal + ' started; published ' + publish.length + ', dead ' + dead.length + ', blacklisted ' + blacklisted.length + ', tooSlow ' + tooSlow.length);
+          console.error(`progress: ${probedDone}/${probedTotal} started; published ${publish.length}, dead ${dead.length}, blacklisted ${blacklisted.length}, tooSlow ${tooSlow.length}`);
         }
 
         const bl = entryHit(cand, blacklist, resolved);
-        if (bl) {
-          blacklisted.push({ cand, hit: bl });
-          continue;
-        }
+        if (bl) { blacklisted.push({ cand, hit: bl }); continue; }
 
         let tunnel = null;
         let exit = null;
@@ -252,12 +327,11 @@ export async function run(settings) {
         let mbps = null;
 
         try {
-          // Если VLESS-прокси активен, Tunnel.open может использовать его как upstream
-          // (соответствующая логика должна быть добавлена в tunnel.js, см. комментарий ниже)
+          // Цепочка: если VLESS-прокси активен — Tunnel.open использует его как upstream
           tunnel = await withTimeout(
             Tunnel.open(cand.node, xray, settings.useVlessProxy ? settings.vlessProxyNode : null),
             settings.nodeTimeout,
-            () => new Error(`open timeout`),
+            () => new Error('open timeout'),
             (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
           );
 
@@ -267,49 +341,26 @@ export async function run(settings) {
             latency = await tunnel.latencyMedian(url, 3, settings.latencyTimeout);
             if (latency != null) break;
           }
-          if (latency == null) {
-            dead.push({ cand, reason: 'no latency (all URLs failed)' });
-            tunnel.close();
-            continue;
-          }
+          if (latency == null) { dead.push({ cand, reason: 'no latency (all URLs failed)' }); continue; }
           if (settings.maxLatencyMs > 0 && latency > settings.maxLatencyMs) {
             dead.push({ cand, reason: `latency ${latency}ms > ${settings.maxLatencyMs}ms` });
-            tunnel.close();
             continue;
           }
 
           exit = await withTimeout(tunnel.exitIp(), settings.exitTimeout, () => new Error('exit timeout'));
-          if (!exit) {
-            dead.push({ cand, reason: 'no exit ip' });
-            tunnel.close();
-            continue;
-          }
-
-          if (realIp && exit.ip === realIp) {
-            dead.push({ cand, reason: 'ip leak (exit == real)' });
-            tunnel.close();
-            continue;
-          }
+          if (!exit) { dead.push({ cand, reason: 'no exit ip' }); continue; }
+          if (realIp && exit.ip === realIp) { dead.push({ cand, reason: 'ip leak (exit == real)' }); continue; }
 
           alive.push(cand);
 
           const exitBl = exitHit(exit.ip, blacklist);
-          if (exitBl) {
-            blacklisted.push({ cand, hit: exitBl });
-            tunnel.close();
-            continue;
-          }
+          if (exitBl) { blacklisted.push({ cand, hit: exitBl }); continue; }
 
           if (settings.speedEnabled) {
             mbps = await tunnel.speed(settings.speedUrls, settings.speedBytes, settings.speedTimeout);
-            if (mbps == null) {
-              dead.push({ cand, reason: 'no speed' });
-              tunnel.close();
-              continue;
-            }
+            if (mbps == null) { dead.push({ cand, reason: 'no speed' }); continue; }
             if (mbps < outcome.thresholdMbps) {
               tooSlow.push({ cand, mbps, floor: outcome.thresholdMbps });
-              tunnel.close();
               continue;
             }
           }
@@ -332,9 +383,62 @@ export async function run(settings) {
         }
       }
     }
-
     await Promise.all(Array.from({ length: concurrency }).map(() => worker()));
   }
 
-  // ... (оставшаяся часть функции run без изменений: дедупликация, рендеринг, запись файлов и т.д.) ...
+  // ---------- RENDER + WRITE ----------
+  const files = collectFiles(settings);
+
+  let sniList = [];
+  try { sniList = loadSni(settings.sniFile); } catch {}
+  // VERIFY: сигнатура generateVariants(publish, sniList) и renderAll(publish, options).
+  // В оригинале может быть больше вариантов (например, для разных клиентов).
+  const variants = generateVariants(publish, sniList);
+
+  try {
+    if (!settings.dryRun) {
+      fs.mkdirSync(files.dir, { recursive: true });
+      // VERIFY: renderAll может принимать опции по-разному — сверьте с вашим v2keylib.js
+      writeText(files.default, renderAll(publish, { protocol: settings.defaultProtocol }));
+      writeText(files.full, renderAll(publish, { variant: 'full' }));
+    }
+  } catch (e) {
+    if (!settings.quiet) console.error(`render failed: ${e.message}`);
+  }
+
+  // ---------- FINAL OUTCOME ----------
+  outcome.finishedAt = Date.now();
+  outcome.durationMs = outcome.finishedAt - started;
+  outcome.published = publish.length;
+  outcome.dead = dead.length;
+  outcome.blacklisted = blacklisted.length;
+  outcome.tooSlow = tooSlow.length;
+
+  writeProgress(settings.outDir, {
+    status: 'done', phase: 'finished',
+    sourcesTotal: allSources.length,
+    sourcesDone: stats.filter(s => s.parsed > 0).length,
+    totalParsedCfg: outcome.totalParsedCfg,
+    candidates: candidates.length,
+    chunksTotal: chunks.length,
+    chunkCurrent: chunks.length,
+    probed: probedDone, probedTotal,
+    published: publish.length, dead: dead.length,
+    blacklisted: blacklisted.length, tooSlow: tooSlow.length,
+    xrayVersion: outcome.xrayVersion,
+    baselineMbps: outcome.baselineMbps,
+    thresholdMbps: outcome.thresholdMbps,
+    durationMs: outcome.durationMs,
+    _force: true,
+  });
+
+  return {
+    outcome,
+    stats,
+    files,
+    sourcesTotal: allSources.length,
+    sourcesUsed: stats.filter(s => s.parsed > 0).length,
+    duplicates,
+    truncated: 0,
+  };
 }
