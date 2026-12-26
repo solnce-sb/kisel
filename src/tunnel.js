@@ -1,4 +1,3 @@
-// src/tunnel.js
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -11,11 +10,14 @@ import { inflateRawSync } from 'node:zlib';
 import { promisify } from 'node:util';
 import { SocksProxyAgent } from 'socks-proxy-agent';
 import { NError } from './error.js';
-import { probeConfig, outboundBody } from './xray.js';
+import { probeConfig } from './xray.js';
 
 const activeChildren = new Set();
+
 export function killAllTunnels() {
-  for (const child of activeChildren) { try { child.kill('SIGKILL'); } catch {} }
+  for (const child of activeChildren) {
+    try { child.kill('SIGKILL'); } catch {}
+  }
   activeChildren.clear();
 }
 
@@ -31,17 +33,27 @@ export function assetName() {
   const os_ = process.platform === 'android' ? 'linux' : process.platform;
   const arch = process.arch;
   const map = {
-    'linux-x64': 'linux-64', 'linux-ia32': 'linux-32', 'linux-arm64': 'linux-arm64-v8a',
-    'linux-arm': 'linux-arm32-v7a', 'linux-ppc64': 'linux-ppc64', 'linux-s390x': 'linux-s390x',
-    'linux-riscv64': 'linux-riscv64', 'darwin-x64': 'macos-64', 'darwin-arm64': 'macos-arm64-v8a',
-    'win32-x64': 'windows-64', 'win32-ia32': 'windows-32', 'win32-arm64': 'windows-arm64-v8a',
+    'linux-x64': 'linux-64',
+    'linux-ia32': 'linux-32',
+    'linux-arm64': 'linux-arm64-v8a',
+    'linux-arm': 'linux-arm32-v7a',
+    'linux-ppc64': 'linux-ppc64',
+    'linux-s390x': 'linux-s390x',
+    'linux-riscv64': 'linux-riscv64',
+    'darwin-x64': 'macos-64',
+    'darwin-arm64': 'macos-arm64-v8a',
+    'win32-x64': 'windows-64',
+    'win32-ia32': 'windows-32',
+    'win32-arm64': 'windows-arm64-v8a',
   };
   const tag = map[`${os_}-${arch}`];
   if (!tag) throw NError.fetch(`no Xray release for ${os_}/${arch}`);
   return `Xray-${tag}.zip`;
 }
 
-function binaryName() { return process.platform === 'win32' ? 'xray.exe' : 'xray'; }
+function binaryName() {
+  return process.platform === 'win32' ? 'xray.exe' : 'xray';
+}
 
 function cacheDir(version) {
   const env = process.env.V2KEYLIB_XRAY_DIR;
@@ -53,7 +65,9 @@ function cacheDir(version) {
   return path.join(home, '.cache', 'v2keylib', 'xray', version);
 }
 
-function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
+function sha256(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
 
 function unzipBinary(buf) {
   const sig = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
@@ -67,37 +81,48 @@ function unzipBinary(buf) {
       const nameLen = buf.readUInt16LE(idx + 26);
       const extraLen = buf.readUInt16LE(idx + 28);
       const nameStart = idx + 30;
-      const name = buf.subarray(nameStart, nameStart + nameLen).toString('utf8');
-      if (name.endsWith(binaryName())) {
-        const dataStart = nameStart + nameLen + extraLen;
-        const data = buf.subarray(dataStart, dataStart + compSize);
+      const name = buf.slice(nameStart, nameStart + nameLen).toString('utf8');
+      const base = name.split('/').pop();
+      const dataStart = nameStart + nameLen + extraLen;
+      const data = buf.slice(dataStart, dataStart + compSize);
+      if (base === binaryName()) {
         if (method === 0) return data;
         if (method === 8) return inflateRawSync(data);
+        throw NError.fetch(`zip method ${method} not supported for ${base}`);
       }
-    } catch {}
-    off = idx + 4;
+      off = dataStart + compSize;
+    } catch (e) {
+      off = idx + 4;
+    }
   }
   throw NError.fetch(`no ${binaryName()} inside the archive`);
 }
 
-// ✅ Восстановленный экспорт Xray
 export class Xray {
-  constructor(binaryPath, version) { this.path = binaryPath; this.version = version; }
+  constructor(binaryPath, version) {
+    this.path = binaryPath;
+    this.version = version;
+  }
+
   static system() {
     const env = process.env.PATH || '';
     const sep = process.platform === 'win32' ? ';' : ':';
     for (const dir of env.split(sep)) {
       const candidate = path.join(dir, binaryName());
-      try { if (fs.statSync(candidate).isFile()) return new Xray(candidate, 'system'); } catch {}
+      try { if (fs.statSync(candidate).isFile()) return new Xray(candidate, 'system'); }
+      catch {}
     }
     return null;
   }
+
   static fromPath(p) { return new Xray(p, 'custom'); }
+
   static async fetch(version = DEFAULT_VERSION) {
     const dir = cacheDir(version);
     const target = path.join(dir, binaryName());
     if (fs.existsSync(target)) return new Xray(target, version);
     fs.mkdirSync(dir, { recursive: true });
+
     const asset = assetName();
     const url = `https://github.com/XTLS/Xray-core/releases/download/${version}/${asset}`;
     console.error(`downloading ${url}`);
@@ -105,6 +130,7 @@ export class Xray {
     if (!resp.ok) throw NError.fetch(`${url}: ${resp.status}`);
     const buf = Buffer.from(await resp.arrayBuffer());
     const got = sha256(buf);
+
     try {
       const dgstResp = await fetch(url + '.dgst');
       if (dgstResp.ok) {
@@ -118,6 +144,7 @@ export class Xray {
       if (e instanceof NError) throw e;
       console.error(`${asset}: no published digest, skipping check`);
     }
+
     const binary = unzipBinary(buf);
     const tmp = target + '.partial';
     fs.writeFileSync(tmp, binary);
@@ -125,6 +152,7 @@ export class Xray {
     fs.renameSync(tmp, target);
     return new Xray(target, version);
   }
+
   async check() {
     const out = await new Promise((resolve, reject) => {
       const p = spawn(this.path, ['version'], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -163,17 +191,9 @@ export class Tunnel {
     this._closed = false;
   }
 
-  /**
-   * @param {Node} node - проверяемый узел
-   * @param {Xray} xray
-   * @param {Node|null} upstreamNode - VLESS-узел для цепочки (необязательно)
-   */
-  static async open(node, xray, upstreamNode = null) {
+  static async open(node, xray) {
     const socksPort = await freePort();
-    const config = upstreamNode
-      ? buildChainedConfig(node, upstreamNode, socksPort)
-      : probeConfig(node, socksPort);
-
+    const config = probeConfig(node, socksPort);
     const dir = privateDir();
     const configPath = path.join(dir, 'config.json');
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
@@ -196,7 +216,9 @@ export class Tunnel {
     return new Tunnel(child, socksAddr, dir);
   }
 
-  async exitIp(timeoutMs = 10_000) { return await exitIpViaSocks(this.socks, timeoutMs); }
+  async exitIp(timeoutMs = 10_000) {
+    return await exitIpViaSocks(this.socks, timeoutMs);
+  }
 
   async latency(url, bytes = 1_000_000, timeoutMs = 8_000) {
     const secs = Math.max(2, Math.floor(timeoutMs / 1000));
@@ -205,16 +227,18 @@ export class Tunnel {
       await execFileAsync('curl', [
         '-sS', '-o', '/dev/null', '--max-time', String(secs),
         '-H', `Range: bytes=0-${Math.max(0, bytes - 1)}`,
+        // FIX: --socks5 → --socks5-hostname (DNS на стороне прокси, а не локально).
         '--socks5-hostname', this.socks,
         '-A', 'v2keylib/0.1',
         url,
       ], { timeout: (secs + 2) * 1000 });
       return Date.now() - started;
-    } catch (e) {
-      return null;
-    }
+    } catch (e) { return null; }
   }
 
+  // FIX: новый метод — медиана из N замеров с fast-fail на первом.
+  // Первый запрос — с укороченным таймаутом (быстро отсеиваем мёртвые).
+  // Возвращает null, если меньше 2 успешных замеров.
   async latencyMedian(url, tries = 3, timeoutMs = 8_000) {
     const quick = Math.min(timeoutMs, 5000);
     const times = [];
@@ -229,27 +253,32 @@ export class Tunnel {
     return times[Math.floor(times.length / 2)];
   }
 
-  async speed(urls, targetBytes = 5_000_000, timeoutMs = 10_000) {
-    const target = Math.max(1, targetBytes);
-    const secs = Math.max(3, Math.floor(timeoutMs / 1000));
-    let best = 0;
+  async speed(urls, targetBytes = 8_000_000, timeoutMs = 20_000) {
     for (const url of urls) {
-      try {
-        const { stdout } = await execFileAsync('curl', [
-          '-sS', '-o', '/dev/null', '--max-time', String(secs),
-          '-H', `Range: bytes=0-${Math.max(0, target - 1)}`,
-          '--socks5-hostname', this.socks,
-          '-A', 'v2keylib/0.1',
-          '-w', '%{speed_download}',
-          url,
-        ], { timeout: (secs + 2) * 1000, maxBuffer: 1024 });
-        const bps = parseFloat(stdout.trim());
-        if (!Number.isFinite(bps) || bps <= 0) continue;
-        const mbps = bps * 8 / 1e6;
-        if (mbps > best) best = mbps;
-      } catch (e) {}
+      const mbps = await this._speedOnce(url, targetBytes, timeoutMs);
+      if (mbps != null) return mbps;
     }
-    return best > 0 ? best : null;
+    return null;
+  }
+
+  async _speedOnce(url, target, timeoutMs) {
+    const secs = Math.max(3, Math.floor(timeoutMs / 1000));
+    try {
+      const { stdout } = await execFileAsync('curl', [
+        '-sS', '-o', '/dev/null', '--max-time', String(secs),
+        '-H', `Range: bytes=0-${Math.max(0, target - 1)}`,
+        // FIX: --socks5 → --socks5-hostname.
+        '--socks5-hostname', this.socks,
+        '-A', 'v2keylib/0.1',
+        '-w', '%{speed_download}',
+        url,
+      ], { timeout: (secs + 2) * 1000, maxBuffer: 1024 });
+      const bps = parseFloat(stdout.trim());
+      if (!Number.isFinite(bps) || bps <= 0) return null;
+      const mbps = bps * 8 / 1e6;
+      if (mbps <= 0) return null;
+      return mbps;
+    } catch (e) { return null; }
   }
 
   close() {
@@ -259,32 +288,6 @@ export class Tunnel {
     try { fs.rmSync(this.dir, { recursive: true, force: true }); } catch {}
     activeChildren.delete(this.child);
   }
-}
-
-function buildChainedConfig(node, upstreamNode, socksPort) {
-  const proxy = outboundBody(node);
-  proxy.tag = 'proxy';
-  proxy.proxySettings = { tag: 'upstream' };
-
-  const upstream = outboundBody(upstreamNode);
-  upstream.tag = 'upstream';
-
-  return {
-    log: { loglevel: 'error' },
-    inbounds: [{
-      tag: 'in',
-      listen: '127.0.0.1',
-      port: socksPort,
-      protocol: 'socks',
-      settings: { auth: 'noauth', udp: false },
-    }],
-    outbounds: [proxy, upstream, { tag: 'direct', protocol: 'freedom' }],
-    routing: {
-      rules: [
-        { type: 'field', inboundTag: ['in'], outboundTag: 'proxy' },
-      ],
-    },
-  };
 }
 
 async function waitForListener(child, port) {
@@ -302,7 +305,9 @@ async function waitForListener(child, port) {
   throw NError.probe(`xray never listened on 127.0.0.1:${port}`);
 }
 
-function socksAgent(socksAddr) { return new SocksProxyAgent('socks5h://' + socksAddr); }
+function socksAgent(socksAddr) {
+  return new SocksProxyAgent('socks5h://' + socksAddr);
+}
 
 function httpGet(url, opts) {
   opts = opts || {};
@@ -327,11 +332,7 @@ function readBody(res, maxBytes) {
   return new Promise(resolve => {
     const chunks = [];
     let got = 0;
-    res.on('data', d => {
-      chunks.push(d);
-      got += d.length;
-      if (maxBytes && got >= maxBytes) res.destroy();
-    });
+    res.on('data', d => { chunks.push(d); got += d.length; if (maxBytes && got >= maxBytes) res.destroy(); });
     res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     res.on('error', () => resolve(Buffer.concat(chunks).toString('utf8')));
     res.on('close', () => resolve(Buffer.concat(chunks).toString('utf8')));
@@ -347,66 +348,116 @@ function raceTimeout(promise, ms, onTimeout) {
 }
 
 function parseCloudflareTrace(text) {
-  const out = {};
-  for (const line of text.split('\n')) {
-    const i = line.indexOf('=');
-    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  const fields = {};
+  for (const rawLine of String(text).split('\n')) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    fields[line.slice(0, eq)] = line.slice(eq + 1);
   }
-  return out;
+  if (!fields.ip) return null;
+  const loc = (fields.loc || '').toUpperCase();
+  const country = /^[A-Z]{2}$/.test(loc) && loc !== 'XX' && loc !== 'T1' ? loc : null;
+  return { ip: fields.ip, country };
 }
 
-// ✅ Экспорт exitIpViaSocks
 export async function exitIpViaSocks(socksAddr, timeoutMs = 10_000) {
-  const agent = socksAgent(socksAddr);
-  const attempts = [
-    { url: EXIT_URL, parse: async (res) => {
-      const text = await readBody(res, 8192);
-      const j = JSON.parse(text);
-      if (j.status && j.status !== 'success') throw new Error(j.message || 'ip-api failed');
-      return {
-        ip: j.query,
-        country: j.countryCode || j.country || null,
-        city: j.city || null,
-        isp: j.isp || null,
-        hosting: j.hosting === true,
-      };
-    }},
-    ...EXIT_FALLBACKS.map(url => ({
-      url,
-      parse: async (res) => {
-        const text = (await readBody(res, 256)).trim();
-        return { ip: text, country: null, city: null, isp: null, hosting: false };
-      },
-    })),
-  ];
-
-  for (const attempt of attempts) {
+  const curlSocks = async (url, timeoutSec) => {
     try {
-      const res = await raceTimeout(httpGet(attempt.url, { agent }), timeoutMs, () => new Error('exit timeout'));
-      if (res.statusCode < 200 || res.statusCode >= 300) { res.destroy(); continue; }
-      const result = await attempt.parse(res);
-      if (result.ip) {
-        // Дополнительно можно обогатить страной через country.is, но в оригинале это делалось отдельно
-        return result;
-      }
-    } catch (e) {}
+      const { stdout } = await execFileAsync('curl', [
+        '-sS', '--max-time', String(timeoutSec),
+        // FIX: --socks5 → --socks5-hostname (важно для api.country.is и api.ipify).
+        '--socks5-hostname', socksAddr,
+        '-A', 'v2keylib/0.1',
+        url,
+      ], { timeout: (timeoutSec + 2) * 1000, maxBuffer: 64 * 1024 });
+      return stdout;
+    } catch (e) {
+      return '';
+    }
+  };
+
+  const secs = Math.max(3, Math.floor(timeoutMs / 1000));
+  let ip = null;
+  let country = null;
+
+  const traceText = await curlSocks(CF_TRACE_URL, secs);
+  if (traceText) {
+    const parsed = parseCloudflareTrace(traceText);
+    if (parsed) {
+      ip = parsed.ip;
+      country = parsed.country;
+    }
   }
-  return null;
+
+  if (!country) {
+    const apiText = await curlSocks(EXIT_URL, secs);
+    if (apiText) {
+      try {
+        const v = JSON.parse(apiText);
+        if (v.status === 'success' && v.query) {
+          if (!ip) ip = v.query;
+          if (v.countryCode) country = v.countryCode;
+        }
+      } catch (e) { /* ignore */ }
+    }
+  }
+
+  if (!country && ip) {
+    const cText = await curlSocks(`${COUNTRY_IS_URL}/${ip}`, secs);
+    if (cText) {
+      try {
+        const v = JSON.parse(cText);
+        if (v.country && /^[A-Z]{2}$/.test(v.country)) country = v.country;
+      } catch (e) { /* ignore */ }
+    }
+  }
+
+  if (!ip) {
+    for (const fb of EXIT_FALLBACKS) {
+      const body = (await curlSocks(fb, secs)).trim();
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(body) || /^[0-9a-f:]+$/i.test(body)) {
+        ip = body;
+        break;
+      }
+    }
+  }
+
+  if (!ip) return null;
+  return { ip, country, city: null, isp: null, hosting: false };
 }
 
-// ✅ Экспорт baselineSpeed
 export async function baselineSpeed(urls, bytes, timeoutMs) {
   for (const url of urls) {
     try {
       const started = Date.now();
-      const res = await raceTimeout(httpGet(url, { headers: { Range: 'bytes=0-' + (bytes - 1) } }), timeoutMs);
+      const res = await raceTimeout(httpGet(url, {
+        headers: { Range: 'bytes=0-' + (bytes - 1) },
+      }), timeoutMs);
       if (res.statusCode < 200 || res.statusCode >= 300) { res.destroy(); continue; }
-      const body = await readBody(res, bytes);
-      const elapsed = (Date.now() - started) / 1000;
-      if (elapsed <= 0 || !body.length) continue;
-      const mbps = (body.length * 8 / 1e6) / elapsed;
-      return mbps;
-    } catch (e) {}
+      const mbps = await new Promise(resolve => {
+        let got = 0, firstByteAt = null;
+        const deadline = started + timeoutMs;
+        const timer = setTimeout(() => { res.destroy(); resolve(null); }, timeoutMs);
+        res.on('data', d => {
+          if (firstByteAt == null) firstByteAt = Date.now();
+          got += d.length;
+          if (got >= bytes || Date.now() >= deadline) {
+            clearTimeout(timer); res.destroy();
+            if (firstByteAt && got) { const s = (Date.now() - firstByteAt) / 1000; resolve(s > 0 ? got * 8 / s / 1e6 : null); }
+            else resolve(null);
+          }
+        });
+        res.on('end', () => {
+          clearTimeout(timer);
+          if (firstByteAt && got) { const s = (Date.now() - firstByteAt) / 1000; resolve(s > 0 ? got * 8 / s / 1e6 : null); }
+          else resolve(null);
+        });
+        res.on('error', () => { clearTimeout(timer); resolve(null); });
+      });
+      if (mbps != null) return mbps;
+    } catch (e) { continue; }
   }
   return null;
 }
