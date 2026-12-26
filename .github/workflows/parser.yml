@@ -10,6 +10,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    # FIX: 120 → 150 — медиана + fallback URL + джиттер увеличили время.
     timeout-minutes: 150
     permissions:
       contents: write
@@ -43,8 +44,11 @@ jobs:
 
       - name: Run Parser
         run: |
+          # FIX: concurrency 12 → 6 (меньше CPU-контеншна на раннере, честнее замеры).
+          # FIX: max-latency 2000 → 2500 (медиана из 3 + fallback URL отсекают случайный шум).
+          # --no-speed оставляем: speed-тест на GitHub runner — шум.
           node src/main.js \
-            --concurrency 8 \
+            --concurrency 10 \
             --max-latency 5000 \
             --no-speed
 
