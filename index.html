@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solnce Sub — Конструктор подписки</title>
+<style>
+  :root {
+    --bg: #0d0d12; --card: #16161f; --border: #23232f; --text: #e8e8f0;
+    --muted: #8a8a9a; --accent: #7c5cff; --accent-hover: #9b7cff;
+    --success: #3ddc84; --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(ellipse at top, #1a1a2e 0%, var(--bg) 60%);
+    color: var(--text); line-height: 1.5; padding: 24px 16px; min-height: 100vh;
+  }
+  .container { max-width: 720px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 28px; }
+  h1 {
+    font-size: 28px; font-weight: 700;
+    background: linear-gradient(135deg, #fff 0%, var(--accent) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 6px;
+  }
+  .subtitle { color: var(--muted); font-size: 14px; }
+  .subtitle a { color: var(--accent); text-decoration: none; }
+  .badge { display: inline-block; padding: 3px 8px; background: rgba(61,220,132,0.12); color: var(--success); border-radius: 999px; font-size: 11px; font-weight: 600; margin-top: 8px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 14px; }
+  .protocols { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; background: #1e1e2a; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; cursor: pointer; transition: all 0.15s; user-select: none; }
+  .pill:hover { border-color: #3a3a4a; }
+  .pill input { display: none; }
+  .pill.checked { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+  .row + .row { border-top: 1px solid var(--border); }
+  .row label { font-size: 14px; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+  .switch input { display: none; }
+  .slider { position: absolute; inset: 0; background: #2a2a3a; border-radius: 999px; cursor: pointer; transition: 0.2s; }
+  .slider::before { content: ""; position: absolute; height: 18px; width: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
+  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+  .result { background: #0a0a10; border: 1px solid var(--border); border-radius: 10px; padding: 14px; word-break: break-all; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; color: var(--success); margin-bottom: 12px; min-height: 52px; }
+  .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { flex: 1; min-width: 130px; padding: 12px 16px; background: var(--accent); border: none; border-radius: 10px; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s; }
+  button:hover:not(:disabled) { background: var(--accent-hover); }
+  button.secondary { background: #1e1e2a; border: 1px solid var(--border); }
+  button.secondary:hover:not(:disabled) { background: #2a2a3a; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .merge-box { display: none; margin-top: 12px; padding: 12px; background: #1a1a26; border: 1px solid var(--border); border-radius: 8px; }
+  .merge-box p { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .merge-box button { width: 100%; }
+  .merge-count { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--border); }
+  footer a { color: var(--accent); text-decoration: none; }
+
+  /* Статус: компактные бейджи протоколов */
+  #status-info { font-size: 13px; color: var(--muted); line-height: 1.4; }
+  .stats-total { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .stats-total b { color: var(--text); font-weight: 700; }
+  .stats-total .sep { color: #3a3a4a; margin: 0 6px; }
+  .stats-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stat-item {
+    display: inline-flex; align-items: baseline; gap: 5px;
+    background: #1e1e2a; border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 8px;
+  }
+  .stat-item.zero { opacity: 0.35; }
+  .stat-count { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.1; }
+  .stat-name { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Solnce Sub</h1>
+    <div class="subtitle">Бесплатная подписка от <a href="https://t.me/bober41" target="_blank">@bober41</a></div>
+    <div class="badge">Поддержать на <a href="https://boosty.to/ddani97/donate" style="color:white;">Boosty</a> </div>
+  </header>
+
+  <div class="card" id="status-card">
+    <h2>Статус</h2>
+    <div id="status-info">Загрузка...</div>
+  </div>
+
+  <div class="card">
+    <h2>Протоколы</h2>
+    <div class="protocols" id="protocols"></div>
+    <p class="hint" style="margin-top:10px;">
+      Ничего не выбрано — все протоколы.<br>
+      Один протокол — только он. Несколько — объединятся в скачиваемый файл.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Дополнительно</h2>
+    <div class="row">
+      <label><span>🌐 Резолвить домены в IP</span></label>
+      <label class="switch"><input type="checkbox" id="opt-ip"><span class="slider"></span></label>
+    </div>
+    <div class="row">
+      <label><span>🔐 Подменить SNI</span></label>
+      <label class="switch"><input type="checkbox" id="opt-sni"><span class="slider"></span></label>
+    </div>
+    <p class="hint" id="sni-hint" style="margin-top:8px;">
+      SNI из файла sni.txt<br>
+      ⚠️ Reality-ноды при подмене SNI не меняются.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Готовая ссылка</h2>
+    <div class="result" id="result">—</div>
+    <div class="buttons">
+      <button id="btn-copy">📋 Копировать</button>
+      <button id="btn-open" class="secondary">🌐 Открыть</button>
+    </div>
+    <div class="merge-box" id="merge-info">
+      <p>⚠️ Несколько протоколов нельзя объединить в одну ссылку для подписки (только на сервере).<br>
+      Скачайте объединённый файл или выберите один протокол.</p>
+      <button id="btn-merge-download">💾 Скачать объединённый</button>
+      <div class="merge-count" id="merge-count"></div>
+    </div>
+  </div>
+
+  <footer>
+    Автор: <a href="https://t.me/bober41">@bober41</a> ·
+    Трепалка: <a href="https://t.me/c/2068969949/5">перейти</a>
+  </footer>
+</div>
+
+<script>
+// ===== Базы =====
+const PAGES_SUB = 'https://solnce-sb.github.io/kisel/sub/';
+const LOCAL_SUB = new URL('./sub/', window.location.href).href;
+
+const PROTOCOLS = ['vless', 'vmess', 'trojan', 'ss', 'tuic', 'hy2'];
+const selected = new Set();
+
+// --- Protocol pills ---
+const protocolsEl = document.getElementById('protocols');
+for (const p of PROTOCOLS) {
+  const el = document.createElement('label');
+  el.className = 'pill';
+  el.innerHTML = '<input type="checkbox" value="' + p + '"> ' + p;
+  const cb = el.querySelector('input');
+  cb.addEventListener('change', () => {
+    if (cb.checked) { selected.add(p); el.classList.add('checked'); }
+    else { selected.delete(p); el.classList.remove('checked'); }
+    update();
+  });
+  protocolsEl.appendChild(el);
+}
+
+const optIp = document.getElementById('opt-ip');
+const optSni = document.getElementById('opt-sni');
+const resultEl = document.getElementById('result');
+const mergeInfo = document.getElementById('merge-info');
+const btnCopy = document.getElementById('btn-copy');
+const btnOpen = document.getElementById('btn-open');
+const btnMergeDownload = document.getElementById('btn-merge-download');
+const mergeCount = document.getElementById('merge-count');
+
+optIp.addEventListener('change', update);
+optSni.addEventListener('change', update);
+
+function getSuffix() {
+  const ip = optIp.checked;
+  const sni = optSni.checked;
+  if (ip && sni) return '-ip-sni';
+  if (ip) return '-ip';
+  if (sni) return '-sni';
+  return '';
+}
+
+function getFileName() {
+  const suffix = getSuffix();
+  if (selected.size === 0) return 'default' + suffix;
+  if (selected.size === 1) return [...selected][0] + suffix;
+  return null;
+}
+
+function update() {
+  const file = getFileName();
+  if (file) {
+    resultEl.textContent = PAGES_SUB + file;
+    mergeInfo.style.display = 'none';
+    btnCopy.disabled = false;
+    btnOpen.disabled = false;
+  } else {
+    resultEl.textContent = '— (выбрано несколько протоколов)';
+    mergeInfo.style.display = 'block';
+    btnCopy.disabled = true;
+    btnOpen.disabled = true;
+    mergeCount.textContent = '';
+  }
+}
+
+btnCopy.addEventListener('click', async () => {
+  if (btnCopy.disabled) return;
+  try {
+    await navigator.clipboard.writeText(resultEl.textContent);
+    btnCopy.textContent = '✅ Скопировано';
+    setTimeout(() => btnCopy.textContent = '📋 Копировать', 1500);
+  } catch {}
+});
+
+btnOpen.addEventListener('click', () => {
+  if (btnOpen.disabled) return;
+  window.open(resultEl.textContent, '_blank');
+});
+
+btnMergeDownload.addEventListener('click', async () => {
+  btnMergeDownload.disabled = true;
+  btnMergeDownload.textContent = '⏳ Загрузка...';
+  mergeCount.textContent = '';
+
+  try {
+    const suffix = getSuffix();
+    const files = [...selected].map(p => p + suffix);
+    const responses = await Promise.all(files.map(f => fetch(LOCAL_SUB + f)));
+
+    const bad = responses.filter(r => !r.ok);
+    if (bad.length > 0) {
+      mergeCount.textContent = `Ошибка: ${bad.length} из ${files.length} файлов недоступны`;
+      btnMergeDownload.disabled = false;
+      btnMergeDownload.textContent = '💾 Скачать объединённый';
+      return;
+    }
+
+    const texts = await Promise.all(responses.map(r => r.text()));
+
+    const headerLines = [];
+    for (const line of texts[0].split('\n')) {
+      if (line.trim().startsWith('#')) headerLines.push(line);
+      else break;
+    }
+
+    const lines = [];
+    for (const text of texts) {
+      for (const line of text.split('\n')) {
+        const t = line.trim();
+        if (!t || t.startsWith('#')) continue;
+        if (!t.includes('://')) continue;
+        lines.push(t);
+      }
+    }
+
+    if (lines.length === 0) {
+      mergeCount.textContent = 'Нет нод для объединения';
+      btnMergeDownload.disabled = false;
+      btnMergeDownload.textContent = '💾 Скачать объединённый';
+      return;
+    }
+
+    const content = [...headerLines, ...lines].join('\n');
+    const blob = new Blob([content], { type: 'text/plain; charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sub-${[...selected].join('-')}${suffix}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    mergeCount.textContent = `Готово: ${lines.length} нод в файле`;
+    btnMergeDownload.disabled = false;
+    btnMergeDownload.textContent = '💾 Скачать объединённый';
+  } catch (e) {
+    mergeCount.textContent = `Ошибка: ${e.message}`;
+    btnMergeDownload.disabled = false;
+    btnMergeDownload.textContent = '💾 Скачать объединённый';
+  }
+});
+
+// --- Статус: разбивка по протоколам + время обновления ---
+function relTime(ts) {
+  const ageMin = Math.floor((Date.now() - ts) / 60000);
+  if (ageMin < 1) return 'только что';
+  if (ageMin < 60) return `${ageMin} мин назад`;
+  if (ageMin < 1440) return `${Math.floor(ageMin / 60)} ч назад`;
+  return `${Math.floor(ageMin / 1440)} дн назад`;
+}
+
+async function fetchStatus() {
+  const info = document.getElementById('status-info');
+  try {
+    let updatedAt = null;
+
+    for (const name of ['progress.json', 'status.json']) {
+      try {
+        const r = await fetch(LOCAL_SUB + name, { cache: 'no-store' });
+        if (!r.ok) continue;
+        const ct = r.headers.get('Content-Type') || '';
+        if (!ct.includes('json')) continue;
+        const j = await r.json();
+        const ts = Number(j.updatedAt ?? j.updated_at ?? j.updated ?? 0);
+        if (Number.isFinite(ts) && ts > 0) { updatedAt = ts; break; }
+      } catch {}
+    }
+
+    const res = await fetch(LOCAL_SUB + 'default', { cache: 'no-store' });
+    if (!res.ok) {
+      info.textContent = 'Файл default недоступен';
+      return;
+    }
+
+    if (!updatedAt) {
+      const lm = res.headers.get('Last-Modified');
+      const t = lm ? Date.parse(lm) : NaN;
+      if (Number.isFinite(t)) updatedAt = t;
+    }
+
+    const text = await res.text();
+
+    const m = text.match(/^#profile-updated:\s*(\S+)/m);
+    if (m) {
+      const v = m[1];
+      const t = /^\d+$/.test(v)
+        ? Number(v) * (v.length <= 10 ? 1000 : 1)
+        : Date.parse(v);
+      if (Number.isFinite(t)) updatedAt = t;
+    }
+
+    const counts = { vless: 0, vmess: 0, trojan: 0, ss: 0, tuic: 0, hy2: 0, other: 0 };
+    let total = 0;
+    for (const line of text.split('\n')) {
+      const t = line.trim();
+      if (!t || t.startsWith('#') || !t.includes('://')) continue;
+      const scheme = t.split('://')[0].toLowerCase();
+      const key = (scheme === 'hysteria2' || scheme === 'hy2') ? 'hy2' : scheme;
+      if (key in counts) counts[key]++;
+      else counts.other++;
+      total++;
+    }
+
+    if (total === 0) {
+      info.textContent = 'В подписке нет нод';
+      return;
+    }
+
+    const order = ['vless', 'vmess', 'trojan', 'ss', 'tuic', 'hy2'];
+    if (counts.other > 0) order.push('other');
+
+    info.innerHTML = '';
+    const totalEl = document.createElement('div');
+    totalEl.className = 'stats-total';
+    let line = `Всего нод: <b>${total}</b>`;
+    if (updatedAt) {
+      line += `<span class="sep">·</span>Обновлено: <b>${relTime(updatedAt)}</b>`;
+    }
+    totalEl.innerHTML = line;
+    info.appendChild(totalEl);
+
+    const grid = document.createElement('div');
+    grid.className = 'stats-grid';
+    for (const p of order) {
+      const item = document.createElement('div');
+      item.className = 'stat-item' + (counts[p] === 0 ? ' zero' : '');
+      item.innerHTML = `<span class="stat-count">${counts[p]}</span><span class="stat-name">${p}</span>`;
+      grid.appendChild(item);
+    }
+    info.appendChild(grid);
+  } catch {
+    info.textContent = 'Не удалось проверить подписку';
+  }
+}
+
+fetchStatus();
+setInterval(fetchStatus, 60000);
+
+// --- SNI hint из sni.txt ---
+(async () => {
+  try {
+    const res = await fetch('./sni.txt');
+    if (!res.ok) return;
+    const text = await res.text();
+    for (const line of text.split('\n')) {
+      const v = line.split('#')[0].trim();
+      if (v) {
+        document.getElementById('sni-hint').innerHTML =
+          `SNI из sni.txt: <b>${v}</b><br>⚠️ Reality-ноды при подмене SNI не меняются.`;
+        break;
+      }
+    }
+  } catch {}
+})();
+
+update();
+</script>
+</body>
+</html>

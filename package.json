@@ -1,0 +1,20 @@
+{
+  "name": "Kisel",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "KiselParser port of v2keylib (Xray-only)",
+  "bin": {
+    "Kisel": "./src/main.js"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "dry-run": "node src/main.js --dry-run"
+  },
+  "dependencies": {
+    "@iarna/toml": "^2.2.5",
+    "socks-proxy-agent": "^10.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
