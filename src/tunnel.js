@@ -77,7 +77,65 @@ function unzipBinary(buf) {
     } catch {}
     off = idx + 4;
   }
-  throw NError.fetch('binary not found in Xray zip');
+  throw NError.fetch(`no ${binaryName()} inside the archive`);
+}
+
+// ✅ Восстановленный экспорт Xray
+export class Xray {
+  constructor(binaryPath, version) { this.path = binaryPath; this.version = version; }
+  static system() {
+    const env = process.env.PATH || '';
+    const sep = process.platform === 'win32' ? ';' : ':';
+    for (const dir of env.split(sep)) {
+      const candidate = path.join(dir, binaryName());
+      try { if (fs.statSync(candidate).isFile()) return new Xray(candidate, 'system'); } catch {}
+    }
+    return null;
+  }
+  static fromPath(p) { return new Xray(p, 'custom'); }
+  static async fetch(version = DEFAULT_VERSION) {
+    const dir = cacheDir(version);
+    const target = path.join(dir, binaryName());
+    if (fs.existsSync(target)) return new Xray(target, version);
+    fs.mkdirSync(dir, { recursive: true });
+    const asset = assetName();
+    const url = `https://github.com/XTLS/Xray-core/releases/download/${version}/${asset}`;
+    console.error(`downloading ${url}`);
+    const resp = await fetch(url);
+    if (!resp.ok) throw NError.fetch(`${url}: ${resp.status}`);
+    const buf = Buffer.from(await resp.arrayBuffer());
+    const got = sha256(buf);
+    try {
+      const dgstResp = await fetch(url + '.dgst');
+      if (dgstResp.ok) {
+        const text = await dgstResp.text();
+        const expected = text.split('\n').map(l => l.split('=')).find(([k]) => k && k.trim().toLowerCase() === 'sha2-256')?.[1]?.trim();
+        if (expected && expected.toLowerCase() !== got) {
+          throw NError.fetch(`${asset}: sha256 mismatch (${got} != ${expected})`);
+        }
+      }
+    } catch (e) {
+      if (e instanceof NError) throw e;
+      console.error(`${asset}: no published digest, skipping check`);
+    }
+    const binary = unzipBinary(buf);
+    const tmp = target + '.partial';
+    fs.writeFileSync(tmp, binary);
+    try { fs.chmodSync(tmp, 0o755); } catch {}
+    fs.renameSync(tmp, target);
+    return new Xray(target, version);
+  }
+  async check() {
+    const out = await new Promise((resolve, reject) => {
+      const p = spawn(this.path, ['version'], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let acc = '';
+      p.stdout.on('data', d => acc += d.toString());
+      p.on('error', reject);
+      p.on('close', code => resolve({ code, acc }));
+    });
+    if (out.code !== 0) throw NError.fetch(`${this.path}: exit ${out.code}`);
+    return out.acc.split('\n')[0].trim();
+  }
 }
 
 function freePort() {
@@ -106,10 +164,9 @@ export class Tunnel {
   }
 
   /**
-   * Открывает туннель через Xray.
    * @param {Node} node - проверяемый узел
-   * @param {Xray} xray - экземпляр Xray
-   * @param {Node|null} upstreamNode - необязательный upstream-узел (VLESS) для цепочки
+   * @param {Xray} xray
+   * @param {Node|null} upstreamNode - VLESS-узел для цепочки (необязательно)
    */
   static async open(node, xray, upstreamNode = null) {
     const socksPort = await freePort();
@@ -204,15 +261,9 @@ export class Tunnel {
   }
 }
 
-/**
- * Собирает конфиг Xray с цепочкой outbound-ов.
- * Трафик направляется в `proxy` (проверяемый узел), который, в свою очередь,
- * использует `upstream` (VLESS-прокси) как вышестоящий.
- */
 function buildChainedConfig(node, upstreamNode, socksPort) {
   const proxy = outboundBody(node);
   proxy.tag = 'proxy';
-  // Указываем Xray, что для подключения к этому outbound нужно использовать другой outbound
   proxy.proxySettings = { tag: 'upstream' };
 
   const upstream = outboundBody(upstreamNode);
@@ -228,7 +279,6 @@ function buildChainedConfig(node, upstreamNode, socksPort) {
       settings: { auth: 'noauth', udp: false },
     }],
     outbounds: [proxy, upstream, { tag: 'direct', protocol: 'freedom' }],
-    // Правило маршрутизации: весь трафик из inbound идёт в `proxy`
     routing: {
       rules: [
         { type: 'field', inboundTag: ['in'], outboundTag: 'proxy' },
@@ -296,6 +346,67 @@ function raceTimeout(promise, ms, onTimeout) {
   return Promise.race([promise, t]).finally(() => clearTimeout(timer));
 }
 
-function parseCloudflareTrace(text) { /* ... без изменений ... */ }
+function parseCloudflareTrace(text) {
+  const out = {};
+  for (const line of text.split('\n')) {
+    const i = line.indexOf('=');
+    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  }
+  return out;
+}
 
-// ... остальные вспомогательные функции (exitIpViaSocks, baselineSpeed и т.д.) без изменений ...
+// ✅ Экспорт exitIpViaSocks
+export async function exitIpViaSocks(socksAddr, timeoutMs = 10_000) {
+  const agent = socksAgent(socksAddr);
+  const attempts = [
+    { url: EXIT_URL, parse: async (res) => {
+      const text = await readBody(res, 8192);
+      const j = JSON.parse(text);
+      if (j.status && j.status !== 'success') throw new Error(j.message || 'ip-api failed');
+      return {
+        ip: j.query,
+        country: j.countryCode || j.country || null,
+        city: j.city || null,
+        isp: j.isp || null,
+        hosting: j.hosting === true,
+      };
+    }},
+    ...EXIT_FALLBACKS.map(url => ({
+      url,
+      parse: async (res) => {
+        const text = (await readBody(res, 256)).trim();
+        return { ip: text, country: null, city: null, isp: null, hosting: false };
+      },
+    })),
+  ];
+
+  for (const attempt of attempts) {
+    try {
+      const res = await raceTimeout(httpGet(attempt.url, { agent }), timeoutMs, () => new Error('exit timeout'));
+      if (res.statusCode < 200 || res.statusCode >= 300) { res.destroy(); continue; }
+      const result = await attempt.parse(res);
+      if (result.ip) {
+        // Дополнительно можно обогатить страной через country.is, но в оригинале это делалось отдельно
+        return result;
+      }
+    } catch (e) {}
+  }
+  return null;
+}
+
+// ✅ Экспорт baselineSpeed
+export async function baselineSpeed(urls, bytes, timeoutMs) {
+  for (const url of urls) {
+    try {
+      const started = Date.now();
+      const res = await raceTimeout(httpGet(url, { headers: { Range: 'bytes=0-' + (bytes - 1) } }), timeoutMs);
+      if (res.statusCode < 200 || res.statusCode >= 300) { res.destroy(); continue; }
+      const body = await readBody(res, bytes);
+      const elapsed = (Date.now() - started) / 1000;
+      if (elapsed <= 0 || !body.length) continue;
+      const mbps = (body.length * 8 / 1e6) / elapsed;
+      return mbps;
+    } catch (e) {}
+  }
+  return null;
+}
