@@ -170,10 +170,18 @@ const TRANSPORT_KINDS = new Set([
   'tcp', 'ws', 'http', 'h2', 'grpc', 'quic', 'kcp', 'httpupgrade', 'xhttp', 'splithttp',
 ]);
 
+// NEW: алиасы для нестандартных форматов (Xray JSON из подписок
+// использует `method: raw/websocket` вместо `network`).
+const TRANSPORT_ALIASES = {
+  'websocket': 'ws',
+  'raw': 'tcp',
+  'splithttp': 'xhttp',
+};
+
 export function parseTransportKind(raw) {
   const s = String(raw || '').trim().toLowerCase();
   if (!s) return 'tcp';
-  if (s === 'splithttp') return 'xhttp';
+  if (TRANSPORT_ALIASES[s]) return TRANSPORT_ALIASES[s];
   return TRANSPORT_KINDS.has(s) ? s : 'tcp';
 }
 
@@ -711,12 +719,191 @@ export function renderAll(nodes) {
   return nodes.map(renderLink).join('\n');
 }
 
+// ---------- Xray JSON outbound parser ----------
+// NEW: парсит один outbound из Xray-конфига (JSON-подписки).
+// Поддерживает два варианта:
+//   1. Стандартный Xray: settings.vnext[] / settings.servers[]
+//   2. Flattened variant (JSON-подписки типа MIFA): address/port/id прямо под settings,
+//      transport через `method` вместо `network`, Reality `password` вместо `publicKey`.
+function parseXrayOutbound(ob, remarks = null) {
+  if (!ob || typeof ob !== 'object') return null;
+  const protocol = String(ob.protocol || '').toLowerCase();
+  if (!protocol) return null;
+
+  const settings = ob.settings || {};
+  const stream = ob.streamSettings || {};
+  const tag = ob.tag || null;
+
+  let address, port, id, password, method, encryption, flow, vmessSecurity, auth;
+
+  if (Array.isArray(settings.vnext) && settings.vnext.length) {
+    // Стандартный Xray VLESS/VMess
+    const v = settings.vnext[0];
+    const u = (v.users && v.users[0]) || {};
+    address = v.address;
+    port = v.port;
+    id = u.id;
+    encryption = u.encryption;
+    flow = u.flow;
+    vmessSecurity = u.security;
+    auth = u.auth;
+  } else if (Array.isArray(settings.servers) && settings.servers.length) {
+    // Стандартный Xray Trojan/SS/TUIC/Hysteria
+    const s = settings.servers[0];
+    address = s.address;
+    port = s.port;
+    password = s.password;
+    id = s.id || s.uuid;
+    method = s.method;
+    auth = s.auth;
+    flow = s.flow;
+  } else {
+    // Flattened variant
+    address = settings.address;
+    port = settings.port;
+    id = settings.id || settings.uuid;
+    password = settings.password;
+    method = settings.method;
+    encryption = settings.encryption;
+    flow = settings.flow;
+    vmessSecurity = settings.security;
+    auth = settings.auth;
+  }
+
+  if (!address || !port) return null;
+
+  // Транспорт: `network` или (в flattened формате) `method`
+  const netRaw = stream.network || stream.method || 'tcp';
+  const transport = {
+    kind: parseTransportKind(netRaw),
+    path: null,
+    host: null,
+    serviceName: null,
+    mode: null,
+    headerType: null,
+    seed: null,
+  };
+
+  const ws = stream.wsSettings;
+  if (ws) {
+    transport.path = ws.path || null;
+    let wsHost = ws.host;
+    if (!wsHost && ws.headers) {
+      wsHost = ws.headers.Host || ws.headers.host;
+      if (Array.isArray(wsHost)) wsHost = wsHost[0];
+    }
+    transport.host = wsHost || null;
+  }
+  const grpc = stream.grpcSettings;
+  if (grpc) {
+    transport.serviceName = grpc.serviceName || null;
+    transport.mode = grpc.multiMode ? 'multi' : null;
+    if (grpc.authority) transport.host = grpc.authority;
+  }
+  const xhttp = stream.xhttpSettings;
+  if (xhttp) {
+    transport.path = xhttp.path || null;
+    transport.host = xhttp.host || null;
+    transport.mode = xhttp.mode || null;
+  }
+  const hu = stream.httpupgradeSettings;
+  if (hu) {
+    transport.path = hu.path || null;
+    transport.host = hu.host || null;
+  }
+  const tcp = stream.tcpSettings;
+  if (tcp && tcp.header && tcp.header.type) transport.headerType = tcp.header.type;
+  const kcp = stream.kcpSettings;
+  if (kcp) {
+    transport.headerType = kcp.headerType || null;
+    transport.seed = kcp.seed || null;
+  }
+  const quic = stream.quicSettings;
+  if (quic) {
+    transport.headerType = quic.security || null;
+    transport.seed = quic.key || null;
+  }
+
+  const security = parseSecurity(stream.security || 'none');
+
+  let node;
+  switch (protocol) {
+    case 'vless': {
+      if (!id) return null;
+      node = new Node(Protocol.Vless, address, port);
+      node.uuid = id;
+      node.flow = flow || null;
+      if (encryption && encryption.toLowerCase() !== 'none') node.extra.encryption = encryption;
+      break;
+    }
+    case 'vmess': {
+      if (!id) return null;
+      node = new Node(Protocol.Vmess, address, port);
+      node.uuid = id;
+      if (vmessSecurity && vmessSecurity !== 'auto') node.extra.scy = vmessSecurity;
+      break;
+    }
+    case 'trojan': {
+      if (!password) return null;
+      node = new Node(Protocol.Trojan, address, port);
+      node.password = password;
+      break;
+    }
+    case 'shadowsocks':
+    case 'ss': {
+      if (!method || !password) return null;
+      node = new Node(Protocol.Shadowsocks, address, port);
+      node.method = method;
+      node.password = password;
+      break;
+    }
+    case 'hysteria':
+    case 'hysteria2':
+    case 'hy2': {
+      const pw = auth || password;
+      if (!pw) return null;
+      node = new Node(Protocol.Hysteria2, address, port);
+      node.password = pw;
+      break;
+    }
+    case 'socks':
+    case 'http':
+    case 'wireguard':
+      return null;
+    default:
+      return null;
+  }
+
+  node.transport = transport;
+  node.security = security;
+  node.label = tag || remarks || null;
+
+  if (security === Security.Reality) {
+    const reality = stream.realitySettings || {};
+    node.sni = reality.serverName || null;
+    node.fingerprint = reality.fingerprint || null;
+    // publicKey — стандарт; password — вариант (flattened JSON).
+    node.publicKey = reality.publicKey || reality.password || null;
+    node.shortId = reality.shortId || null;
+    node.spiderX = reality.spiderX || null;
+  } else if (security !== Security.None) {
+    const tls = stream.tlsSettings || {};
+    node.sni = tls.serverName || null;
+    node.fingerprint = tls.fingerprint || null;
+    if (Array.isArray(tls.alpn)) node.alpn = tls.alpn.slice();
+    node.allowInsecure = !!(tls.allowInsecure || tls.skipCertVerify);
+  }
+
+  return node;
+}
+
 // ---------- parse_body ----------
 
 export function parseBody(text) {
   const body = String(text).trim();
   if (!body) return [];
 
+  // 1. Plain links (построчно)
   if (body.includes('://')) {
     const nodes = [];
     for (const line of body.split(/\r?\n/)) {
@@ -729,19 +916,67 @@ export function parseBody(text) {
     if (nodes.length) return nodes;
   }
 
+  // 2. Base64 (от links или JSON)
   const decoded = b64Decode(body);
-  if (decoded && decoded.includes('://')) {
-    return parseBody(decoded);
+  if (decoded && decoded !== body && decoded.length > 0) {
+    const t = decoded.trim();
+    if (t.includes('://') || t.startsWith('[') || t.startsWith('{')) {
+      const r = parseBody(decoded);
+      if (r.length) return r;
+    }
   }
 
+  // 3. JSON
   try {
     const parsed = JSON.parse(body);
+
+    // 3a. Массив
     if (Array.isArray(parsed)) {
-      const nodes = [];
-      for (const item of parsed) if (typeof item === 'string') {
-        try { nodes.push(parseLink(item)); } catch {}
+      // Сначала — как массив link-строк
+      const stringNodes = [];
+      for (const item of parsed) {
+        if (typeof item === 'string') {
+          try { stringNodes.push(parseLink(item)); } catch {}
+        }
       }
-      if (nodes.length) return nodes;
+      if (stringNodes.length) return stringNodes;
+
+      // Затем — как массив Xray-конфигов (sub JSON формат)
+      const configNodes = [];
+      for (const item of parsed) {
+        if (!item || typeof item !== 'object') continue;
+        const remarks = item.remarks || null;
+
+        // Формат: { remarks, inbounds, outbounds: [...] }
+        if (Array.isArray(item.outbounds) && item.outbounds.length) {
+          for (const ob of item.outbounds) {
+            try {
+              const n = parseXrayOutbound(ob, remarks);
+              if (n) configNodes.push(n);
+            } catch { /* skip bad outbound */ }
+          }
+        }
+        // Fallback: одиночный объект с protocol на верхнем уровне
+        else if (item.protocol) {
+          try {
+            const n = parseXrayOutbound(item, remarks);
+            if (n) configNodes.push(n);
+          } catch { /* skip */ }
+        }
+      }
+      if (configNodes.length) return configNodes;
+    }
+    // 3b. Одиночный Xray-конфиг: { outbounds: [...] }
+    else if (parsed && typeof parsed === 'object' && Array.isArray(parsed.outbounds)) {
+      const remarks = parsed.remarks || null;
+      const configNodes = [];
+      for (const ob of parsed.outbounds) {
+        try {
+          const n = parseXrayOutbound(ob, remarks);
+          if (n) configNodes.push(n);
+        } catch {}
+      }
+      if (configNodes.length) return configNodes;
     }
   } catch {}
 
