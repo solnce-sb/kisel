@@ -61,7 +61,7 @@ jobs:
             echo "sources: secret not set — falling back to sources.txt file"
           fi
 
-          ARGS=(--concurrency 10 --max-latency 5000 --no-speed)
+          ARGS=(--concurrency 15 --max-latency 2500 --no-speed)
           if [ -n "$UPSTREAM_PROXY" ]; then
             ARGS+=(--upstream-proxy "$UPSTREAM_PROXY")
           fi
