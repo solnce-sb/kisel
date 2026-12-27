@@ -27,6 +27,8 @@ const PROGRESS_FILE = 'progress.json';
 const AUTO_BLACKLIST_FILE = 'blacklist_auto.txt';
 let _lastProgressWrite = 0;
 
+// Порядок latency URL, определённый preflight'ом (рабочий — первым).
+// Если preflight не запускался (direct/disabled) — null → используется LATENCY_URL_FALLBACKS.
 let effectiveLatencyUrls = null;
 
 function redactUrl(u) {
@@ -146,17 +148,29 @@ export async function run(settings) {
     fs.writeFileSync(path.join(settings.outDir, 'probe.log'), `# Kisel probe log — run started ${new Date().toISOString()}\n\n`);
   } catch {}
 
-  let upstreamNode = null;
-  if (settings.upstreamProxy) {
-    try {
-      upstreamNode = parseLink(settings.upstreamProxy);
-      if (!settings.quiet) {
-        console.error(`upstream proxy: ${upstreamNode.protocol}://${upstreamNode.address}:${upstreamNode.port}`);
+  // NEW: парсим ВСЕ upstream-кандидаты в массив нод.
+  // Невалидные строки — предупреждаем и пропускаем.
+  let upstreamCandidates = [];
+  if (settings.upstreamProxies && settings.upstreamProxies.length) {
+    for (let i = 0; i < settings.upstreamProxies.length; i++) {
+      const rawUrl = settings.upstreamProxies[i];
+      try {
+        const parsed = parseLink(rawUrl);
+        upstreamCandidates.push(parsed);
+        if (!settings.quiet) {
+          console.error(`upstream candidate ${i + 1}/${settings.upstreamProxies.length}: ${parsed.protocol}://${parsed.address}:${parsed.port}`);
+        }
+      } catch (e) {
+        if (!settings.quiet) {
+          console.error(`upstream candidate ${i + 1}/${settings.upstreamProxies.length}: INVALID (${e.message}) — skipped`);
+        }
       }
-    } catch (e) {
-      throw NError.config(`upstream proxy: ${e.message}`);
+    }
+    if (upstreamCandidates.length === 0) {
+      if (!settings.quiet) console.error(`upstream: all ${settings.upstreamProxies.length} candidates invalid — running direct`);
     }
   }
+  let upstreamNode = null;
 
   if (settings.dryRun && settings.quiet === false) console.error('dry-run: no network calls will be made');
 
@@ -221,13 +235,11 @@ export async function run(settings) {
 
   for (const r of tgResults) sourceResults.push(r);
 
-  // SOURCE FETCH сводка в probe.log (новое: показывает limit)
   try {
     const fetchLogLines = ['=== SOURCE FETCH ==='];
     fetchLogLines.push(`started: ${new Date(started).toISOString()}`);
     fetchLogLines.push(`done at: ${new Date().toISOString()} (elapsed ${Date.now() - started}ms)`);
     for (const r of sourceResults) {
-      // NEW: limit в логе
       fetchLogLines.push(`  ${r.entry.name}\t${redactUrl(r.entry.url)}\tlimit=${r.entry.limit || 0}\traw=${r.rawLinks}\tparsed=${r.nodes.length}\ttook=${r.tookMs}ms\t${r.error ? 'ERROR: ' + r.error : 'ok'}`);
     }
     fetchLogLines.push('');
@@ -238,12 +250,9 @@ export async function run(settings) {
   for (const r of sourceResults) {
     totalCfg += r.rawLinks;
     totalParsedCfg += r.nodes.length;
-    // NEW: limit в stats
     const stat = { name: r.entry.name, url: r.entry.url, limit: r.entry.limit || 0, rawLinks: r.rawLinks, parsed: r.nodes.length, unique: 0, alive: 0, passed: 0, error: r.error, fetchMs: r.tookMs };
     stats.push(stat);
 
-    // NEW: per-source limit. Effective = min(source.limit, settings.perSource), если оба заданы.
-    // Если ни одного — не ограничиваем (берём все ноды источника).
     const limits = [];
     if (r.entry.limit > 0) limits.push(r.entry.limit);
     if (settings.perSource > 0) limits.push(settings.perSource);
@@ -328,64 +337,82 @@ export async function run(settings) {
     if (!settings.quiet) console.error(`xray check failed: ${e.message}`);
   }
 
-  if (upstreamNode) {
-    const logLines = [`[${new Date().toISOString()}] UPSTREAM PREFLIGHT ${upstreamNode.protocol}://${upstreamNode.address}:${upstreamNode.port}`];
-    let testTunnel = null;
-    let preflightError = null;
-    try {
-      testTunnel = await withTimeout(
-        Tunnel.open(upstreamNode, xray),
-        30_000,
-        () => new Error('upstream open timeout'),
-        (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
-      );
-      const exit = await testTunnel.exitIp(10_000);
-      logLines.push(`  exit: ${exit ? exit.ip + (exit.country ? ' (' + exit.country + ')' : '') : 'null'}`);
-      if (!exit || !exit.ip) throw new Error('no exit ip from upstream');
+  // NEW: preflight — перебираем upstream-кандидатов по очереди.
+  // Берём первый живой (open + exitIp + ≥1 latency URL работает).
+  // Если все мертвы → direct fallback (upstreamNode = null).
+  if (upstreamCandidates.length > 0) {
+    const logLines = [`[${new Date().toISOString()}] UPSTREAM PREFLIGHT — ${upstreamCandidates.length} candidate(s)`];
+    let selected = null;
+    let lastError = null;
+    let lastStderr = '';
 
-      const preflightUrls = [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
-      const working = [];
-      for (const u of preflightUrls) {
-        const lat = await testTunnel.latency(u, 1_000_000, 8000);
-        logLines.push(`  latency (${shortHost(u)}): ${lat != null ? lat + 'ms' : 'FAIL'}`);
-        if (lat != null) working.push(u);
-      }
-      if (working.length === 0) {
-        throw new Error('no latency to any URL through upstream');
-      }
-      effectiveLatencyUrls = [...new Set([...working, ...preflightUrls])];
-      logLines.push(`  effective order: ${effectiveLatencyUrls.map(shortHost).join(' > ')}`);
+    for (let i = 0; i < upstreamCandidates.length; i++) {
+      const cand = upstreamCandidates[i];
+      const tag = `${cand.protocol}://${cand.address}:${cand.port}`;
+      logLines.push(`  [${i + 1}/${upstreamCandidates.length}] ${tag}`);
+      let testTunnel = null;
+      try {
+        testTunnel = await withTimeout(
+          Tunnel.open(cand, xray),
+          30_000,
+          () => new Error('upstream open timeout'),
+          (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
+        );
+        const exit = await testTunnel.exitIp(10_000);
+        logLines.push(`      exit: ${exit ? exit.ip + (exit.country ? ' (' + exit.country + ')' : '') : 'null'}`);
+        if (!exit || !exit.ip) throw new Error('no exit ip from upstream');
 
-      if (!settings.quiet) {
-        console.error(`upstream ok: exit ${exit.ip}${exit.country ? ' (' + exit.country + ')' : ''}, latency ${shortHost(effectiveLatencyUrls[0])}=${working.length}/${preflightUrls.length} URLs work`);
+        const preflightUrls = [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
+        const working = [];
+        for (const u of preflightUrls) {
+          const lat = await testTunnel.latency(u, 1_000_000, 8000);
+          logLines.push(`      latency (${shortHost(u)}): ${lat != null ? lat + 'ms' : 'FAIL'}`);
+          if (lat != null) working.push(u);
+        }
+        if (working.length === 0) throw new Error('no latency to any URL through upstream');
+
+        effectiveLatencyUrls = [...new Set([...working, ...preflightUrls])];
+        logLines.push(`      effective order: ${effectiveLatencyUrls.map(shortHost).join(' > ')}`);
+        selected = cand;
+        if (!settings.quiet) {
+          console.error(`upstream selected: [${i + 1}/${upstreamCandidates.length}] ${tag}, exit ${exit.ip}${exit.country ? ' (' + exit.country + ')' : ''}, latency ${shortHost(effectiveLatencyUrls[0])}=${working.length}/${preflightUrls.length} URLs work`);
+        }
+        break;
+      } catch (e) {
+        lastError = e;
+        lastStderr = testTunnel ? testTunnel.getStderr() : '';
+        logLines.push(`      ERROR: ${e.message || e}`);
+        if (!settings.quiet) {
+          console.error(`upstream candidate ${i + 1}/${upstreamCandidates.length} failed: ${e.message || e}`);
+        }
+      } finally {
+        if (testTunnel) testTunnel.close();
       }
-    } catch (e) {
-      preflightError = e;
-      logLines.push(`  ERROR: ${e.message || e}`);
     }
-    const stderr = testTunnel ? testTunnel.getStderr() : '';
-    if (stderr) {
-      const { errors, tcpAccepted, total } = filterStderr(stderr);
-      if (errors.length > 0 || tcpAccepted > 0) {
-        const meta = [];
-        if (tcpAccepted > 0) meta.push(`${tcpAccepted} tcp accepted`);
-        if (errors.length > 0) meta.push(`${errors.length} error lines`);
-        meta.push(`${total} total`);
-        logLines.push(`  xray: ${meta.join(', ')}`);
-        for (const l of errors.slice(0, 8)) logLines.push('    ' + l);
-      }
-    }
-    if (testTunnel) testTunnel.close();
 
-    if (preflightError) {
+    if (!selected) {
       outcome.upstreamFailed = true;
-      outcome.upstreamError = preflightError.message || String(preflightError);
-      logLines.push(`  decision: fallback to direct (upstream unavailable)`);
+      outcome.upstreamError = lastError ? (lastError.message || String(lastError)) : 'all upstream candidates failed';
+      logLines.push(`  decision: ALL CANDIDATES FAILED → fallback to direct`);
       if (!settings.quiet) {
-        console.error(`upstream failed (${outcome.upstreamError}), falling back to direct`);
+        console.error(`all ${upstreamCandidates.length} upstream candidates failed (${outcome.upstreamError}), falling back to direct`);
       }
       upstreamNode = null;
       effectiveLatencyUrls = null;
+
+      if (lastStderr) {
+        const { errors, tcpAccepted, total } = filterStderr(lastStderr);
+        if (errors.length > 0 || tcpAccepted > 0) {
+          const meta = [];
+          if (tcpAccepted > 0) meta.push(`${tcpAccepted} tcp accepted`);
+          if (errors.length > 0) meta.push(`${errors.length} error lines`);
+          meta.push(`${total} total`);
+          logLines.push(`  last candidate stderr: ${meta.join(', ')}`);
+          for (const l of errors.slice(0, 8)) logLines.push('    ' + l);
+        }
+      }
+    } else {
+      upstreamNode = selected;
     }
 
     try {
@@ -646,7 +673,7 @@ export async function run(settings) {
     }
     const upstreamStatus = outcome.upstreamFailed
       ? `FAILED (${outcome.upstreamError}) — direct fallback`
-      : (upstreamNode ? 'chained' : 'disabled');
+      : (upstreamNode ? `chained (${upstreamNode.protocol}://${upstreamNode.address}:${upstreamNode.port})` : 'disabled');
     const sourcesStatus = settings.sourcesInline ? 'SOURCES_LIST env' : settings.sources;
     const latencyOrder = latencyUrls.map(shortHost).join(' > ');
     const summary = [
@@ -827,7 +854,6 @@ function writeDeadAndReport(outDir, stats, extra) {
   const reportLines = [`# sources: ${stats.length}`];
   for (const s of stats) {
     const err = (s.error || '').replace(/https?:\/\/[^\s]+/g, '[url]');
-    // NEW: limit в отчёте
     reportLines.push(`${s.name}\t${redactUrl(s.url)}\tlimit=${s.limit || 0}\traw=${s.rawLinks}\tparsed=${s.parsed}\tunique=${s.unique}\tpassed=${s.passed}\terror=${err}`);
   }
   writeText(path.join(outDir, 'source_report.txt'), reportLines.join('\n'));
