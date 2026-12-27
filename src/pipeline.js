@@ -18,18 +18,16 @@ import { loadSni, generateVariants } from './outputs.js';
 const MAX_SOURCE_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 40_000;
 
+// FIX: убрали apple.com — он почти никогда не спасает, но +5с на каждом dead.
 const LATENCY_URL_FALLBACKS = [
   'https://www.gstatic.com/generate_204',
   'https://cp.cloudflare.com/generate_204',
-  'https://captive.apple.com/hotspot-detect.html',
 ];
 
 const PROGRESS_FILE = 'progress.json';
 const AUTO_BLACKLIST_FILE = 'blacklist_auto.txt';
 let _lastProgressWrite = 0;
 
-// NEW: редакция URL для отчётов и логов — скрывает query-параметры (токены подписки).
-// "https://example.com/sub?token=secret" → "https://example.com/..."
 function redactUrl(u) {
   if (!u) return '';
   try {
@@ -51,6 +49,9 @@ function writeProgress(outDir, data) {
   } catch {}
 }
 
+// TCP-level отказ: "dial tcp 1.2.3.4:443: connect: connection refused".
+// В chained-режиме НЕ работает — dial делает upstream-сервер, а его ошибка
+// возвращается к нам без деталей. Работает в direct-режиме (fallback при мёртвом upstream).
 function extractRefusedIp(stderr) {
   if (!stderr) return null;
   const patterns = [
@@ -62,6 +63,14 @@ function extractRefusedIp(stderr) {
     if (m) return m[1];
   }
   return null;
+}
+
+// NEW: REALITY cert error — сервер предъявил настоящий сертификат вместо подмены.
+// Значит pbk/sid из подписки не подходят к серверу → с этим конфигом кандидат не заработает никогда.
+// Работает и в chained, и в direct (TLS-слой отдаёт ошибку напрямую, не теряется у апстрима).
+function detectRealityCertError(stderr) {
+  if (!stderr) return false;
+  return /REALITY:\s*received real certificate/i.test(stderr);
 }
 
 function appendAutoBlacklist(outDir, ip) {
@@ -102,7 +111,6 @@ function appendProbeLog(outDir, info) {
     const { cand, outcomeKind, outcomeReason, latency, exit, mbps, openError, stderr } = info;
     const n = cand.node;
     const lines = [];
-    // NEW: src может быть URL (когда в sources.txt только URL без имени) — редактим.
     const srcLabel = /^https?:\/\//.test(cand.source) ? redactUrl(cand.source) : cand.source;
     lines.push(`[${new Date().toISOString()}] ${n.protocol}://${n.address}:${n.port} sec=${n.security} sni=${n.sni || n.effectiveSni() || '-'} flow=${n.flow || '-'} kind=${n.transport?.kind || '-'} src=${srcLabel}`);
     lines.push(`  outcome: ${outcomeKind}${outcomeReason ? ' — ' + outcomeReason : ''}`);
@@ -159,7 +167,6 @@ export async function run(settings) {
     _force: true,
   });
 
-  // NEW: sources — из env (SOURCES_LIST) или из file (settings.sources)
   let sources = [];
   if (settings.sourcesInline) {
     try {
@@ -281,10 +288,10 @@ export async function run(settings) {
       if (!settings.quiet) console.error(`auto-blacklist load failed: ${e.message}`);
     }
   }
-  let resolved = new Map();
-  if (!mergedBlacklist.isEmpty()) {
-    resolved = await resolveAll(candidates.map(c => c.node.address), 32);
-  }
+
+  // FIX: resolved map строится ВСЕГДА (не только при непустом blacklist) —
+  // нужен для резолва доменов при REALITY auto-blacklist (candidate.address → IP).
+  const resolved = await resolveAll(candidates.map(c => c.node.address), 32);
 
   let xray = Xray.system();
   if (!xray) {
@@ -529,12 +536,36 @@ export async function run(settings) {
           appendProbeLog(settings.outDir, {
             cand, outcomeKind, outcomeReason, latency, exit, mbps, openError, stderr,
           });
+
+          // Auto-blacklist при dead: два паттерна.
           if (outcomeKind === 'dead' && stderr) {
+            // 1. TCP-level отказ (работает в direct-режиме — при мёртвом upstream).
             const refusedIp = extractRefusedIp(stderr);
             if (refusedIp && appendAutoBlacklist(settings.outDir, refusedIp)) {
               outcome.autoBlacklistAdded++;
             }
+            // 2. REALITY cert error — сервер предъявил настоящий сертификат,
+            //    pbk/sid не подходят. Работает и в chained, и в direct.
+            if (detectRealityCertError(stderr) && cand.node.security === 'reality') {
+              const addr = cand.node.address;
+              if (/^\d+\.\d+\.\d+\.\d+$/.test(addr)) {
+                if (appendAutoBlacklist(settings.outDir, addr)) {
+                  outcome.autoBlacklistAdded++;
+                }
+              } else {
+                // Домен — резолвим через resolved map (строится всегда в этом файле).
+                const ips = resolved.get(addr) || [];
+                for (const ip of ips) {
+                  if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
+                    if (appendAutoBlacklist(settings.outDir, ip)) {
+                      outcome.autoBlacklistAdded++;
+                    }
+                  }
+                }
+              }
+            }
           }
+
           if (tunnel) tunnel.close();
           await sleep(500 + Math.random() * 2000);
         }
@@ -766,7 +797,6 @@ function writeDeadAndReport(outDir, stats, extra) {
 
   const reportLines = [`# sources: ${stats.length}`];
   for (const s of stats) {
-    // NEW: URL и error редактируются — query-параметры (токены подписки) не утекают в git.
     const err = (s.error || '').replace(/https?:\/\/[^\s]+/g, '[url]');
     reportLines.push(`${s.name}\t${redactUrl(s.url)}\traw=${s.rawLinks}\tparsed=${s.parsed}\tunique=${s.unique}\tpassed=${s.passed}\terror=${err}`);
   }
