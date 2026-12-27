@@ -46,6 +46,9 @@ OTHER:
   --seed N
   -h, --help
   -V, --version
+
+ENVIRONMENT:
+  SOURCES_LIST            if set (non-empty), overrides --sources file (source list text, newline-separated)
 `;
 
 function num(raw, flag) {
@@ -97,7 +100,7 @@ export function parse(argv) {
       case '--tg': s.tg = value('--tg'); break;
       case '--blacklist': s.blacklist = value('--blacklist'); break;
       case '--sni': s.sniFile = value('--sni'); break;
-      case '--upstream-proxy': s.upstreamProxy = value('--upstream-proxy'); break;  // NEW
+      case '--upstream-proxy': s.upstreamProxy = value('--upstream-proxy'); break;
       case '--out': s.outDir = value('--out'); break;
       case '--max-nodes': s.maxNodes = num(value('--max-nodes'), '--max-nodes'); break;
       case '--per-source': s.perSource = num(value('--per-source'), '--per-source'); break;
@@ -131,5 +134,12 @@ export function parse(argv) {
     i++;
   }
   if (s.fetchConcurrency === 0) s.fetchConcurrency = 1;
+
+  // NEW: sources из env (SOURCES_LIST — обычно GitHub secret).
+  // Если задано (непустая строка) — переопределяет --sources file.
+  if (process.env.SOURCES_LIST && process.env.SOURCES_LIST.trim()) {
+    s.sourcesInline = process.env.SOURCES_LIST;
+  }
+
   return { kind: 'run', settings: s };
 }
