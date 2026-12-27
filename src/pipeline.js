@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Outcome, Status, Checked } from './models.js';
 import { NError } from './error.js';
-import { loadSources, fetchTelegramChannel, loadTelegramChannels } from './sources.js';
+import { loadSources, parseSources, fetchTelegramChannel, loadTelegramChannels } from './sources.js';
 import { fetchSubscription, FetchOptions } from './subscription.js';
 import { parseBody, parseLink, Protocol } from './v2keylib.js';
 import { dedup, dedupByEndpoint, cleanStubs, dropIps, keepPorts, keepProtocols } from './filter.js';
@@ -28,6 +28,18 @@ const PROGRESS_FILE = 'progress.json';
 const AUTO_BLACKLIST_FILE = 'blacklist_auto.txt';
 let _lastProgressWrite = 0;
 
+// NEW: редакция URL для отчётов и логов — скрывает query-параметры (токены подписки).
+// "https://example.com/sub?token=secret" → "https://example.com/..."
+function redactUrl(u) {
+  if (!u) return '';
+  try {
+    const p = new URL(u);
+    return `${p.protocol}//${p.host}/...`;
+  } catch {
+    return '[invalid url]';
+  }
+}
+
 function writeProgress(outDir, data) {
   const now = Date.now();
   if (now - _lastProgressWrite < 250 && !data._force) return;
@@ -39,11 +51,6 @@ function writeProgress(outDir, data) {
   } catch {}
 }
 
-// NEW: извлечь IP из explicit refusal в xray stderr.
-// "dial tcp 1.2.3.4:443: connect: connection refused"
-// "dial tcp [2001:db8::1]:443: connect: no route to host"
-// Timeout-сообщения ("i/o timeout", "context deadline exceeded") НЕ матчатся.
-// "connection reset by peer" и "EOF" тоже НЕ матчатся — они могут быть DPI/flood.
 function extractRefusedIp(stderr) {
   if (!stderr) return null;
   const patterns = [
@@ -57,8 +64,6 @@ function extractRefusedIp(stderr) {
   return null;
 }
 
-// NEW: дозапись IP в sub/blacklist_auto.txt (с дедупликацией).
-// Возвращает true если IP новый (был добавлен), false если уже был / ошибка.
 function appendAutoBlacklist(outDir, ip) {
   if (!ip) return false;
   try {
@@ -67,15 +72,13 @@ function appendAutoBlacklist(outDir, ip) {
     let existing = '';
     try { existing = fs.readFileSync(p, 'utf8'); } catch {}
     const entries = existing.split('\n').map(l => l.trim()).filter(Boolean);
-    if (entries.includes(ip)) return false;   // уже есть
+    if (entries.includes(ip)) return false;
     const add = (existing.endsWith('\n') || !existing ? '' : '\n') + ip + '\n';
     fs.appendFileSync(p, add);
     return true;
   } catch { return false; }
 }
 
-// Пропускаем stderr Xray через фильтр: оставляем только ошибки/варнинги.
-// Строки "accepted tcp: ..." считаем счётчиком, а не построчно — их десятки на туннель.
 function filterStderr(raw) {
   if (!raw) return { errors: [], tcpAccepted: 0, total: 0 };
   const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
@@ -99,15 +102,14 @@ function appendProbeLog(outDir, info) {
     const { cand, outcomeKind, outcomeReason, latency, exit, mbps, openError, stderr } = info;
     const n = cand.node;
     const lines = [];
-    lines.push(`[${new Date().toISOString()}] ${n.protocol}://${n.address}:${n.port} sec=${n.security} sni=${n.sni || n.effectiveSni() || '-'} flow=${n.flow || '-'} kind=${n.transport?.kind || '-'} src=${cand.source}`);
+    // NEW: src может быть URL (когда в sources.txt только URL без имени) — редактим.
+    const srcLabel = /^https?:\/\//.test(cand.source) ? redactUrl(cand.source) : cand.source;
+    lines.push(`[${new Date().toISOString()}] ${n.protocol}://${n.address}:${n.port} sec=${n.security} sni=${n.sni || n.effectiveSni() || '-'} flow=${n.flow || '-'} kind=${n.transport?.kind || '-'} src=${srcLabel}`);
     lines.push(`  outcome: ${outcomeKind}${outcomeReason ? ' — ' + outcomeReason : ''}`);
     if (latency != null) lines.push(`  latency: ${latency}ms`);
     if (exit) lines.push(`  exit: ${exit.ip}${exit.country ? ' (' + exit.country + ')' : ''}`);
     if (mbps != null) lines.push(`  speed: ${mbps.toFixed(1)} Mbit/s`);
     if (openError) lines.push(`  error: ${openError}`);
-
-    // stderr пишем ТОЛЬКО для dead/startup-ошибок. Для published/blacklisted/tooSlow
-    // туннель работал → stderr там только "accepted tcp" шум, который не нужен.
     if (stderr && (outcomeKind === 'dead' || openError)) {
       const { errors, tcpAccepted, total } = filterStderr(stderr);
       if (errors.length > 0 || tcpAccepted > 0) {
@@ -130,19 +132,17 @@ export async function run(settings) {
   outcome.startedAt = Date.now();
   const started = Date.now();
 
-  // NEW: сброс probe.log на старте (per-run)
   try {
     fs.mkdirSync(settings.outDir, { recursive: true });
     fs.writeFileSync(path.join(settings.outDir, 'probe.log'), `# Kisel probe log — run started ${new Date().toISOString()}\n\n`);
   } catch {}
 
-  // Разбор upstream-прокси (если задан). Только парсинг — без сети.
   let upstreamNode = null;
   if (settings.upstreamProxy) {
     try {
       upstreamNode = parseLink(settings.upstreamProxy);
       if (!settings.quiet) {
-        console.error(`upstream proxy: ${upstreamNode.protocol}://${upstreamNode.socketAddr()}`);
+        console.error(`upstream proxy: ${upstreamNode.protocol}://${upstreamNode.address}:${upstreamNode.port}`);
       }
     } catch (e) {
       throw NError.config(`upstream proxy: ${e.message}`);
@@ -159,9 +159,17 @@ export async function run(settings) {
     _force: true,
   });
 
+  // NEW: sources — из env (SOURCES_LIST) или из file (settings.sources)
   let sources = [];
-  try { sources = loadSources(settings.sources); }
-  catch (e) { if (!settings.quiet) console.error(`sources: ${e.message}`); }
+  if (settings.sourcesInline) {
+    try {
+      sources = parseSources(settings.sourcesInline, 'SOURCES_LIST');
+      if (!settings.quiet) console.error(`sources: ${sources.length} loaded from SOURCES_LIST env (secret)`);
+    } catch (e) { if (!settings.quiet) console.error(`sources (SOURCES_LIST): ${e.message}`); }
+  } else {
+    try { sources = loadSources(settings.sources); }
+    catch (e) { if (!settings.quiet) console.error(`sources: ${e.message}`); }
+  }
   if (settings.maxSources > 0) sources = sources.slice(0, settings.maxSources);
   writeProgress(settings.outDir, {
     status: 'running', phase: 'fetching',
@@ -257,7 +265,6 @@ export async function run(settings) {
     return { outcome, stats, files: collectFiles(settings), sourcesTotal: allSources.length, sourcesUsed: stats.filter(s => s.parsed > 0).length, duplicates, truncated };
   }
 
-  // NEW: merge статического blacklist + auto-blacklist из прошлых прогонов
   const blacklist = Blacklist.load(settings.blacklist);
   let mergedBlacklist = blacklist;
   const autoPath = path.join(settings.outDir, AUTO_BLACKLIST_FILE);
@@ -294,9 +301,8 @@ export async function run(settings) {
     if (!settings.quiet) console.error(`xray check failed: ${e.message}`);
   }
 
-  // NEW: preflight апстрима + запись в probe.log (exit IP, latency до gstatic, xray stderr)
   if (upstreamNode) {
-    const logLines = [`[${new Date().toISOString()}] UPSTREAM PREFLIGHT ${upstreamNode.protocol}://${upstreamNode.socketAddr()}`];
+    const logLines = [`[${new Date().toISOString()}] UPSTREAM PREFLIGHT ${upstreamNode.protocol}://${upstreamNode.address}:${upstreamNode.port}`];
     let testTunnel = null;
     let preflightError = null;
     try {
@@ -333,13 +339,21 @@ export async function run(settings) {
       }
     }
     if (testTunnel) testTunnel.close();
+
+    if (preflightError) {
+      outcome.upstreamFailed = true;
+      outcome.upstreamError = preflightError.message || String(preflightError);
+      logLines.push(`  decision: fallback to direct (upstream unavailable)`);
+      if (!settings.quiet) {
+        console.error(`upstream failed (${outcome.upstreamError}), falling back to direct`);
+      }
+      upstreamNode = null;
+    }
+
     try {
       fs.mkdirSync(settings.outDir, { recursive: true });
       fs.appendFileSync(path.join(settings.outDir, 'probe.log'), logLines.join('\n') + '\n\n');
     } catch {}
-    if (preflightError) {
-      throw NError.network(`upstream proxy check failed: ${preflightError.message}`);
-    }
   }
 
   if (settings.speedEnabled) {
@@ -515,8 +529,6 @@ export async function run(settings) {
           appendProbeLog(settings.outDir, {
             cand, outcomeKind, outcomeReason, latency, exit, mbps, openError, stderr,
           });
-          // NEW: explicit refusal (connection refused / no route / network unreachable / host down)
-          // → в auto-blacklist. Timeout и handshake-ошибки НЕ трогаем (могут быть временными).
           if (outcomeKind === 'dead' && stderr) {
             const refusedIp = extractRefusedIp(stderr);
             if (refusedIp && appendAutoBlacklist(settings.outDir, refusedIp)) {
@@ -566,7 +578,6 @@ export async function run(settings) {
 
   outcome.elapsedMs = Date.now() - started;
 
-  // NEW: summary в конец probe.log
   try {
     const reasonCounts = new Map();
     for (const d of dead) reasonCounts.set(d.reason, (reasonCounts.get(d.reason) || 0) + 1);
@@ -575,9 +586,15 @@ export async function run(settings) {
       const pr = p.node.protocol;
       protoCounts.set(pr, (protoCounts.get(pr) || 0) + 1);
     }
+    const upstreamStatus = outcome.upstreamFailed
+      ? `FAILED (${outcome.upstreamError}) — direct fallback`
+      : (upstreamNode ? 'chained' : 'disabled');
+    const sourcesStatus = settings.sourcesInline ? 'SOURCES_LIST env' : settings.sources;
     const summary = [
       '=== SUMMARY ===',
       `elapsed: ${Date.now() - started}ms`,
+      `sources from: ${sourcesStatus}`,
+      `upstream: ${upstreamStatus}`,
       `total probed: ${probedDone}`,
       `published: ${publish.length}`,
       `dead: ${dead.length}`,
@@ -749,7 +766,9 @@ function writeDeadAndReport(outDir, stats, extra) {
 
   const reportLines = [`# sources: ${stats.length}`];
   for (const s of stats) {
-    reportLines.push(`${s.name}\t${s.url}\traw=${s.rawLinks}\tparsed=${s.parsed}\tunique=${s.unique}\tpassed=${s.passed}\terror=${s.error || ''}`);
+    // NEW: URL и error редактируются — query-параметры (токены подписки) не утекают в git.
+    const err = (s.error || '').replace(/https?:\/\/[^\s]+/g, '[url]');
+    reportLines.push(`${s.name}\t${redactUrl(s.url)}\traw=${s.rawLinks}\tparsed=${s.parsed}\tunique=${s.unique}\tpassed=${s.passed}\terror=${err}`);
   }
   writeText(path.join(outDir, 'source_report.txt'), reportLines.join('\n'));
 }
@@ -765,7 +784,7 @@ function collectFiles(settings) {
     dead: path.join(settings.outDir, 'dead.txt'),
     report: path.join(settings.outDir, 'source_report.txt'),
     probe: path.join(settings.outDir, 'probe.log'),
-    autoBlacklist: path.join(settings.outDir, AUTO_BLACKLIST_FILE),   // NEW
+    autoBlacklist: path.join(settings.outDir, AUTO_BLACKLIST_FILE),
   };
 }
 
