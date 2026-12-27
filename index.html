@@ -57,29 +57,29 @@
   footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--border); }
   footer a { color: var(--accent); text-decoration: none; }
 
+  /* Статус */
   #status-info { font-size: 13px; color: var(--muted); line-height: 1.4; }
   .stats-total { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
   .stats-total b { color: var(--text); font-weight: 700; }
   .stats-total .sep { color: #3a3a4a; margin: 0 6px; }
   .stats-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-  .stat-item {
-    display: inline-flex; align-items: baseline; gap: 5px;
-    background: #1e1e2a; border: 1px solid var(--border);
-    border-radius: 6px; padding: 3px 8px;
-  }
+  .stat-item { display: inline-flex; align-items: baseline; gap: 5px; background: #1e1e2a; border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; }
   .stat-item.zero { opacity: 0.35; }
   .stat-count { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.1; }
   .stat-name { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
 
-  .sni-input {
-    width: 100%; padding: 10px 12px;
+  /* NEW: кастомный SNI */
+  #custom-sni-row { display: none; align-items: center; gap: 12px; }
+  #custom-sni-row.visible { display: flex; }
+  #custom-sni {
+    flex: 1; min-width: 0; padding: 8px 12px;
     background: #1e1e2a; border: 1px solid var(--border);
-    border-radius: 8px; color: var(--text);
-    font-size: 14px; font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    outline: none; transition: border-color 0.15s;
+    border-radius: 8px; color: var(--text); font-size: 13px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    outline: none;
   }
-  .sni-input:focus { border-color: var(--accent); }
-  .sni-input::placeholder { color: #555; }
+  #custom-sni:focus { border-color: var(--accent); }
+  #custom-sni::placeholder { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -114,16 +114,9 @@
       <label><span>🔐 Подменить SNI</span></label>
       <label class="switch"><input type="checkbox" id="opt-sni"><span class="slider"></span></label>
     </div>
-    <div class="row">
-      <label><span>🎯 Пользовательский SNI</span></label>
-      <label class="switch"><input type="checkbox" id="opt-custom-sni"><span class="slider"></span></label>
-    </div>
-    <div id="custom-sni-row" style="display:none; padding:10px 0 0 0;">
-      <input type="text" id="custom-sni-value" class="sni-input" placeholder="example.com" autocomplete="off" spellcheck="false">
-      <p class="hint" style="margin-top:6px;">
-        Reality-ноды не изменяются.<br>
-        ⚠️ Обработка через JavaScript — только скачивание файлом.
-      </p>
+    <div class="row" id="custom-sni-row">
+      <label for="custom-sni"><span>✏️ Свой SNI</span></label>
+      <input type="text" id="custom-sni" placeholder="example.com (пусто — из sni.txt)" autocomplete="off" spellcheck="false">
     </div>
     <p class="hint" id="sni-hint" style="margin-top:8px;">
       SNI из файла sni.txt<br>
@@ -139,7 +132,7 @@
       <button id="btn-open" class="secondary">🌐 Открыть</button>
     </div>
     <div class="merge-box" id="merge-info">
-      <p id="merge-msg">⚠️ Несколько протоколов нельзя объединить в одну ссылку для подписки (только на сервере).<br>
+      <p id="merge-info-text">⚠️ Несколько протоколов нельзя объединить в одну ссылку для подписки (только на сервере).<br>
       Скачайте объединённый файл или выберите один протокол.</p>
       <button id="btn-merge-download">💾 Скачать объединённый</button>
       <div class="merge-count" id="merge-count"></div>
@@ -160,6 +153,10 @@ const LOCAL_SUB = new URL('./sub/', window.location.href).href;
 const PROTOCOLS = ['vless', 'vmess', 'trojan', 'ss', 'tuic', 'hy2'];
 const selected = new Set();
 
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+
 // --- Protocol pills ---
 const protocolsEl = document.getElementById('protocols');
 for (const p of PROTOCOLS) {
@@ -177,40 +174,159 @@ for (const p of PROTOCOLS) {
 
 const optIp = document.getElementById('opt-ip');
 const optSni = document.getElementById('opt-sni');
-const optCustomSni = document.getElementById('opt-custom-sni');
+const customSniInput = document.getElementById('custom-sni');
 const customSniRow = document.getElementById('custom-sni-row');
-const customSniValue = document.getElementById('custom-sni-value');
-
 const resultEl = document.getElementById('result');
 const mergeInfo = document.getElementById('merge-info');
-const mergeMsg = document.getElementById('merge-msg');
+const mergeInfoText = document.getElementById('merge-info-text');
 const btnCopy = document.getElementById('btn-copy');
 const btnOpen = document.getElementById('btn-open');
 const btnMergeDownload = document.getElementById('btn-merge-download');
 const mergeCount = document.getElementById('merge-count');
+const sniHint = document.getElementById('sni-hint');
 
-// ===== Хелперы режимов =====
-function hasCustomSni() {
-  return optCustomSni.checked && customSniValue.value.trim().length > 0;
+// Загружается из sni.txt; null если недоступно
+let sniFromFile = null;
+
+// ===== SNI: получение и применение =====
+
+function getCustomSni() {
+  if (!optSni.checked) return null;
+  const v = customSniInput.value.trim();
+  return v || null;
 }
 
-// Суффикс для прямой ссылки (не используется при custom SNI / merge)
+function isValidHostname(s) {
+  return /^[a-zA-Z0-9.\-]+$/.test(s) && s.length > 0 && s.length <= 253 && !s.startsWith('.') && !s.endsWith('.');
+}
+
+// Заменить sni в query-строке. Сохраняет остальные параметры как есть (не перекодирует).
+function applySniToQuery(queryString, newSni, scheme) {
+  const insecureParam =
+    (scheme === 'hysteria2' || scheme === 'hy2') ? 'insecure'
+    : (scheme === 'tuic') ? 'allow_insecure'
+    : 'allowInsecure';
+
+  const pairs = queryString.split('&').filter(Boolean);
+  const out = [];
+  let sniSet = false;
+  let insecureSet = false;
+
+  for (const pair of pairs) {
+    const eq = pair.indexOf('=');
+    const key = eq < 0 ? pair : pair.slice(0, eq);
+    const keyLower = decodeURIComponent(key).toLowerCase();
+
+    if (keyLower === 'peer') continue;              // удаляем peer (как делает сервер)
+    if (keyLower === 'sni') {
+      out.push(`${key}=${encodeURIComponent(newSni)}`);
+      sniSet = true;
+      continue;
+    }
+    if (keyLower === insecureParam.toLowerCase()) {
+      out.push(`${key}=1`);
+      insecureSet = true;
+      continue;
+    }
+    out.push(pair);                                  // остальные как есть
+  }
+
+  if (!sniSet) out.push(`sni=${encodeURIComponent(newSni)}`);
+  if (!insecureSet) out.push(`${insecureParam}=1`);
+
+  return out.join('&');
+}
+
+// Применить SNI к одной ссылке (все поддерживаемые протоколы).
+function applySniToLink(link, newSni) {
+  const trimmed = String(link || '').trim();
+  if (!trimmed) return link;
+
+  // vmess — base64 JSON
+  if (trimmed.startsWith('vmess://')) {
+    try {
+      const payload = trimmed.slice('vmess://'.length).replace(/\s+/g, '');
+      const norm = payload.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = norm + '='.repeat((4 - (norm.length % 4)) % 4);
+      const decoded = atob(padded);
+      const json = JSON.parse(decoded);
+      const tls = String(json.tls || '').toLowerCase();
+      if (tls !== 'tls' && tls !== 'xtls') return link;   // reality/none — не трогаем
+      json.sni = newSni;
+      json.allowInsecure = '1';
+      const out = btoa(unescape(encodeURIComponent(JSON.stringify(json))));
+      return 'vmess://' + out;
+    } catch {
+      return link;   // битый vmess — оставляем как есть
+    }
+  }
+
+  // URL-формат: vless / trojan / ss / tuic / hy2
+  const schemeEnd = trimmed.indexOf('://');
+  if (schemeEnd < 0) return link;
+  const scheme = trimmed.slice(0, schemeEnd).toLowerCase();
+  const rest = trimmed.slice(schemeEnd + 3);
+
+  // ss — у него нет SNI
+  if (scheme === 'ss') return link;
+
+  const queryStart = rest.indexOf('?');
+  const fragStart = rest.indexOf('#');
+
+  const fragPart = fragStart >= 0 ? rest.slice(fragStart) : '';
+
+  // Нет query — создаём (только для схем, где TLS по умолчанию)
+  if (queryStart < 0) {
+    const alwaysTls = (scheme === 'trojan' || scheme === 'tuic' || scheme === 'hysteria2' || scheme === 'hy2');
+    if (!alwaysTls) return link;
+
+    const insecureParam =
+      (scheme === 'hysteria2' || scheme === 'hy2') ? 'insecure'
+      : (scheme === 'tuic') ? 'allow_insecure'
+      : 'allowInsecure';
+    const newQuery = `sni=${encodeURIComponent(newSni)}&${insecureParam}=1`;
+    const beforeFrag = fragStart >= 0 ? rest.slice(0, fragStart) : rest;
+    return `${scheme}://${beforeFrag}?${newQuery}${fragPart}`;
+  }
+
+  const beforeFrag = fragStart >= 0 ? rest.slice(0, fragStart) : rest;
+  const queryEnd = beforeFrag.indexOf('?');
+  const pathPart = beforeFrag.slice(0, queryEnd);
+  const queryPart = beforeFrag.slice(queryEnd + 1);
+
+  // Определяем security
+  let security = '';
+  for (const pair of queryPart.split('&')) {
+    const eq = pair.indexOf('=');
+    if (eq < 0) continue;
+    const k = pair.slice(0, eq).toLowerCase();
+    if (k === 'security') { security = pair.slice(eq + 1).toLowerCase(); break; }
+  }
+
+  // Нужно ли менять?
+  let shouldReplace = false;
+  if (scheme === 'vless') {
+    shouldReplace = (security === 'tls' || security === 'xtls');
+  } else if (scheme === 'trojan') {
+    shouldReplace = (security !== 'reality');
+  } else if (scheme === 'tuic' || scheme === 'hysteria2' || scheme === 'hy2') {
+    shouldReplace = true;
+  }
+  if (!shouldReplace) return link;
+
+  const newQuery = applySniToQuery(queryPart, newSni, scheme);
+  return `${scheme}://${pathPart}?${newQuery}${fragPart}`;
+}
+
+// ===== UI: суффиксы / имена файлов =====
+
 function getSuffix() {
   const ip = optIp.checked;
-  const sni = optSni.checked;
+  const sni = optSni.checked && !getCustomSni();   // если custom — суффикс -sni не применяем
   if (ip && sni) return '-ip-sni';
   if (ip) return '-ip';
   if (sni) return '-sni';
   return '';
-}
-
-// Суффикс файла, который будем фетчить для JS-обработки.
-// Custom SNI накладываем сами — значит `-sni` не берём.
-function getFetchSuffix() {
-  if (hasCustomSni()) {
-    return optIp.checked ? '-ip' : '';
-  }
-  return getSuffix();
 }
 
 function getFileName() {
@@ -220,62 +336,74 @@ function getFileName() {
   return null;
 }
 
-// ===== Главный апдейтер UI =====
-function update() {
-  const custom = hasCustomSni();
-  const multi = selected.size > 1;
-
-  if (!custom && !multi) {
-    // Прямая ссылка работает
-    const file = getFileName();
-    resultEl.textContent = PAGES_SUB + file;
-    mergeInfo.style.display = 'none';
-    btnCopy.disabled = false;
-    btnOpen.disabled = false;
+function updateSniHint(customSni) {
+  if (!optSni.checked) {
+    sniHint.innerHTML = 'SNI не подменяется. Включи тумблер выше.';
     return;
   }
-
-  // Файловый режим
-  resultEl.textContent = '— (требуется обработка через JS)';
-  mergeInfo.style.display = 'block';
-  btnCopy.disabled = true;
-  btnOpen.disabled = true;
-
-  if (custom && multi) {
-    mergeMsg.innerHTML = '⚠️ Объединение нескольких протоколов и пользовательский SNI требуют обработки через JavaScript.<br>Скачайте файл.';
-    btnMergeDownload.textContent = '💾 Скачать объединённый с SNI';
-  } else if (custom) {
-    mergeMsg.innerHTML = '⚠️ Пользовательский SNI требует обработки через JavaScript.<br>Скачайте файл.';
-    btnMergeDownload.textContent = '💾 Скачать с SNI';
+  if (customSni) {
+    if (!isValidHostname(customSni)) {
+      sniHint.innerHTML = '⚠️ SNI содержит недопустимые символы. Используй только <b>[a-z0-9.-]</b>';
+      return;
+    }
+    sniHint.innerHTML =
+      `Свой SNI: <b>${escapeHtml(customSni)}</b><br>` +
+      `⚠️ Только скачивание файла (JS-обработка).<br>` +
+      `⚠️ Reality-ноды не меняются.`;
+    return;
+  }
+  if (sniFromFile) {
+    sniHint.innerHTML =
+      `SNI из sni.txt: <b>${escapeHtml(sniFromFile)}</b><br>` +
+      `⚠️ Reality-ноды при подмене SNI не меняются.`;
   } else {
-    mergeMsg.innerHTML = '⚠️ Несколько протоколов нельзя объединить в одну ссылку для подписки (только на сервере).<br>Скачайте объединённый файл или выберите один протокол.';
-    btnMergeDownload.textContent = '💾 Скачать объединённый';
+    sniHint.innerHTML = 'SNI из sni.txt недоступен. Введи свой SNI выше.';
   }
 }
 
-// ===== Взаимоисключение обычного SNI и custom SNI =====
+function update() {
+  const customSni = getCustomSni();
+  updateSniHint(customSni);
+
+  // Кастомный SNI — только download через JS-обработку
+  if (customSni) {
+    resultEl.textContent = '— (кастомный SNI: только скачивание файла)';
+    mergeInfo.style.display = 'block';
+    mergeInfoText.textContent = 'Кастомный SNI обрабатывается в браузере — доступно только скачивание файла.';
+    btnCopy.disabled = true;
+    btnOpen.disabled = true;
+    return;
+  }
+
+  const file = getFileName();
+  if (file) {
+    resultEl.textContent = PAGES_SUB + file;
+    mergeInfo.style.display = 'none';
+    mergeInfoText.textContent = '';
+    btnCopy.disabled = false;
+    btnOpen.disabled = false;
+  } else {
+    resultEl.textContent = '— (выбрано несколько протоколов)';
+    mergeInfo.style.display = 'block';
+    mergeInfoText.innerHTML =
+      '⚠️ Несколько протоколов нельзя объединить в одну ссылку для подписки (только на сервере).<br>' +
+      'Скачайте объединённый файл или выберите один протокол.';
+    btnCopy.disabled = true;
+    btnOpen.disabled = true;
+  }
+}
+
+// ===== Обработчики =====
+
 optIp.addEventListener('change', update);
 
 optSni.addEventListener('change', () => {
-  if (optSni.checked && optCustomSni.checked) {
-    optCustomSni.checked = false;
-    customSniRow.style.display = 'none';
-    customSniValue.value = '';
-  }
+  customSniRow.classList.toggle('visible', optSni.checked);
   update();
 });
 
-optCustomSni.addEventListener('change', () => {
-  if (optCustomSni.checked && optSni.checked) {
-    optSni.checked = false;
-  }
-  customSniRow.style.display = optCustomSni.checked ? 'block' : 'none';
-  update();
-});
+customSniInput.addEventListener('input', update);
 
-customSniValue.addEventListener('input', update);
-
-// ===== Копирование / открытие =====
 btnCopy.addEventListener('click', async () => {
   if (btnCopy.disabled) return;
   try {
@@ -290,203 +418,95 @@ btnOpen.addEventListener('click', () => {
   window.open(resultEl.textContent, '_blank');
 });
 
-// ===== Замена SNI в URL =====
-function isRealityUrl(scheme, queryStr) {
-  if (scheme === 'vless' || scheme === 'trojan' || scheme === 'tuic' || scheme === 'hysteria2' || scheme === 'hy2') {
-    const pairs = queryStr.split('&');
-    for (const p of pairs) {
-      const i = p.indexOf('=');
-      if (i < 0) continue;
-      const k = p.slice(0, i), v = p.slice(i + 1);
-      if ((k === 'security' || k === 'tls') && v.toLowerCase() === 'reality') return true;
+// ===== Download: merge + apply SNI =====
+
+async function downloadMerged({ customSni, suffixForDownload, files, filename }) {
+  const responses = await Promise.all(files.map(f => fetch(LOCAL_SUB + f)));
+  const bad = responses.filter(r => !r.ok);
+  if (bad.length > 0) {
+    throw new Error(`${bad.length} из ${files.length} файлов недоступны`);
+  }
+  const texts = await Promise.all(responses.map(r => r.text()));
+
+  const headerLines = [];
+  for (const line of texts[0].split('\n')) {
+    if (line.trim().startsWith('#')) headerLines.push(line);
+    else break;
+  }
+
+  const lines = [];
+  for (const text of texts) {
+    for (const line of text.split('\n')) {
+      const t = line.trim();
+      if (!t || t.startsWith('#') || !t.includes('://')) continue;
+      lines.push(customSni ? applySniToLink(t, customSni) : t);
     }
   }
-  return false;
+
+  if (lines.length === 0) throw new Error('Нет нод для объединения');
+
+  const content = [...headerLines, ...lines].join('\n');
+  const blob = new Blob([content], { type: 'text/plain; charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  return lines.length;
 }
 
-function replaceSniInVmess(url, newSni) {
-  try {
-    const b64 = url.slice(8); // 'vmess://'
-    const decoded = atob(b64);
-    const obj = JSON.parse(decoded);
-
-    // Reality check
-    const tlsField = String(obj.tls || obj.security || '').toLowerCase();
-    if (tlsField === 'reality') return url;
-    const st = obj.streamSettings;
-    if (st) {
-      if (String(st.security || '').toLowerCase() === 'reality') return url;
-      if (st.tlsSettings && String(st.tlsSettings.security || '').toLowerCase() === 'reality') return url;
-    }
-
-    let changed = false;
-    if (obj.sni) { obj.sni = newSni; changed = true; }
-    if (obj.tlsSettings && obj.tlsSettings.sni) { obj.tlsSettings.sni = newSni; changed = true; }
-    if (st && st.tlsSettings && st.tlsSettings.sni) { st.tlsSettings.sni = newSni; changed = true; }
-    if (obj.tls && typeof obj.tls === 'object' && obj.tls.sni) { obj.tls.sni = newSni; changed = true; }
-
-    if (!changed) return url;
-    return 'vmess://' + btoa(JSON.stringify(obj));
-  } catch {
-    return url;
-  }
-}
-
-function replaceSniInUrl(url, newSni) {
-  const idx = url.indexOf('://');
-  if (idx < 0) return url;
-  const scheme = url.slice(0, idx).toLowerCase();
-  const rest = url.slice(idx + 3);
-
-  if (scheme === 'vmess') {
-    return replaceSniInVmess(url, newSni);
-  }
-
-  if (['vless', 'trojan', 'tuic', 'hysteria2', 'hy2'].includes(scheme)) {
-    // Отделяем фрагмент (#name)
-    const hashIdx = rest.indexOf('#');
-    let base = rest, fragment = '';
-    if (hashIdx >= 0) {
-      base = rest.slice(0, hashIdx);
-      fragment = rest.slice(hashIdx);
-    }
-
-    const qIdx = base.indexOf('?');
-    if (qIdx < 0) return url; // нет query — SNI менять нечего
-    const pathPart = base.slice(0, qIdx);
-    const queryStr = base.slice(qIdx + 1);
-
-    // Reality — не трогаем
-    if (isRealityUrl(scheme, queryStr)) return url;
-
-    const pairs = queryStr.split('&');
-    let changed = false;
-    const newPairs = pairs.map(pair => {
-      const i = pair.indexOf('=');
-      if (i < 0) return pair;
-      const k = pair.slice(0, i);
-      if (k === 'sni' || k === 'peer') {
-        changed = true;
-        return k + '=' + encodeURIComponent(newSni);
-      }
-      return pair;
-    });
-
-    if (!changed) return url;
-    return scheme + '://' + pathPart + '?' + newPairs.join('&') + fragment;
-  }
-
-  return url;
-}
-
-// ===== Скачивание (merge + custom SNI) =====
 btnMergeDownload.addEventListener('click', async () => {
-  const origText = btnMergeDownload.textContent;
   btnMergeDownload.disabled = true;
+  const originalText = btnMergeDownload.textContent;
   btnMergeDownload.textContent = '⏳ Загрузка...';
   mergeCount.textContent = '';
 
   try {
-    const customSni = optCustomSni.checked ? customSniValue.value.trim() : '';
-    const useCustom = customSni.length > 0;
-    const fetchSuffix = getFetchSuffix();
+    const customSni = getCustomSni();
 
-    const protocols = selected.size === 0 ? ['default'] : [...selected];
-    const files = protocols.map(p => p + fetchSuffix);
+    // Определяем, какие файлы тянем
+    // При custom SNI: суффикс -sni НЕ добавляем (SNI ставим сами)
+    let suffix;
+    let files;
 
-    const responses = await Promise.all(files.map(f => fetch(LOCAL_SUB + f)));
-
-    const bad = responses.filter(r => !r.ok);
-    if (bad.length > 0) {
-      mergeCount.textContent = `Ошибка: ${bad.length} из ${files.length} файлов недоступны`;
-      btnMergeDownload.disabled = false;
-      btnMergeDownload.textContent = origText;
-      return;
-    }
-
-    const texts = await Promise.all(responses.map(r => r.text()));
-
-    // Заголовки берём из первого файла (как в исходном merge)
-    const headerLines = [];
-    for (const line of texts[0].split('\n')) {
-      if (line.trim().startsWith('#')) headerLines.push(line);
-      else break;
-    }
-
-    const allLines = [];
-    let replaced = 0;
-    let realitySkipped = 0;
-
-    for (const text of texts) {
-      for (const line of text.split('\n')) {
-        const t = line.trim();
-        if (!t || t.startsWith('#')) continue;
-        if (!t.includes('://')) continue;
-
-        if (useCustom) {
-          const processed = replaceSniInUrl(t, customSni);
-          if (processed !== t) {
-            replaced++;
-          } else {
-            // Не изменилось: reality, нет sni, либо неизвестный формат
-            const url = t;
-            const idx = url.indexOf('://');
-            const scheme = idx >= 0 ? url.slice(0, idx).toLowerCase() : '';
-            const rest = idx >= 0 ? url.slice(idx + 3) : '';
-            const qIdx = rest.indexOf('?');
-            const queryStr = qIdx >= 0 ? rest.slice(qIdx + 1).split('#')[0] : '';
-            if (isRealityUrl(scheme, queryStr)) realitySkipped++;
-          }
-          allLines.push(processed);
-        } else {
-          allLines.push(t);
-        }
+    if (customSni) {
+      suffix = optIp.checked ? '-ip' : '';
+      if (selected.size === 0) {
+        files = ['default' + suffix];
+      } else {
+        files = [...selected].map(p => p + suffix);
+      }
+    } else {
+      suffix = getSuffix();
+      if (selected.size === 0) {
+        files = ['default' + suffix];
+      } else {
+        files = [...selected].map(p => p + suffix);
       }
     }
 
-    if (allLines.length === 0) {
-      mergeCount.textContent = 'Нет нод для обработки';
-      btnMergeDownload.disabled = false;
-      btnMergeDownload.textContent = origText;
-      return;
-    }
+    const baseName = selected.size === 0 ? 'default' : [...selected].join('-');
+    const filename = `sub-${baseName}${suffix}${customSni ? '-custom-sni' : ''}.txt`;
 
-    const content = [...headerLines, ...allLines].join('\n');
-    const blob = new Blob([content], { type: 'text/plain; charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
+    const count = await downloadMerged({ customSni, suffixForDownload: suffix, files, filename });
 
-    let fname = protocols.length === 1 && protocols[0] === 'default'
-      ? 'default'
-      : protocols.join('-');
-    fname += fetchSuffix;
-    if (useCustom) fname += '-customsni';
-    a.download = `sub-${fname}.txt`;
-
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-    let msg = `Готово: ${allLines.length} нод`;
-    if (useCustom) {
-      msg += ` · SNI → ${customSni}`;
-      msg += ` · заменено: ${replaced}`;
-      if (realitySkipped > 0) msg += ` · reality пропущено: ${realitySkipped}`;
-    }
-    mergeCount.textContent = msg;
-
-    btnMergeDownload.disabled = false;
-    btnMergeDownload.textContent = origText;
+    mergeCount.textContent = customSni
+      ? `Готово: ${count} нод (SNI: ${customSni})`
+      : `Готово: ${count} нод в файле`;
   } catch (e) {
     mergeCount.textContent = `Ошибка: ${e.message}`;
+  } finally {
     btnMergeDownload.disabled = false;
-    btnMergeDownload.textContent = origText;
+    btnMergeDownload.textContent = originalText;
   }
 });
 
 // ===== Статус =====
+
 function relTime(ts) {
   const ageMin = Math.floor((Date.now() - ts) / 60000);
   if (ageMin < 1) return 'только что';
@@ -559,9 +579,7 @@ async function fetchStatus() {
     const totalEl = document.createElement('div');
     totalEl.className = 'stats-total';
     let line = `Всего нод: <b>${total}</b>`;
-    if (updatedAt) {
-      line += `<span class="sep">·</span>Обновлено: <b>${relTime(updatedAt)}</b>`;
-    }
+    if (updatedAt) line += `<span class="sep">·</span>Обновлено: <b>${relTime(updatedAt)}</b>`;
     totalEl.innerHTML = line;
     info.appendChild(totalEl);
 
@@ -579,10 +597,8 @@ async function fetchStatus() {
   }
 }
 
-fetchStatus();
-setInterval(fetchStatus, 60000);
+// ===== Загрузка sni.txt → сохраняем в sniFromFile =====
 
-// ===== SNI hint из sni.txt =====
 (async () => {
   try {
     const res = await fetch('./sni.txt');
@@ -590,16 +606,16 @@ setInterval(fetchStatus, 60000);
     const text = await res.text();
     for (const line of text.split('\n')) {
       const v = line.split('#')[0].trim();
-      if (v) {
-        document.getElementById('sni-hint').innerHTML =
-          `SNI из sni.txt: <b>${v}</b><br>⚠️ Reality-ноды при подмене SNI не меняются.`;
-        break;
-      }
+      if (v) { sniFromFile = v; update(); break; }
     }
   } catch {}
 })();
 
+// ===== Init =====
+
 update();
+fetchStatus();
+setInterval(fetchStatus, 60000);
 </script>
 </body>
 </html>
