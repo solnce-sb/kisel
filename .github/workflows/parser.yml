@@ -67,8 +67,8 @@ jobs:
           # --upstream-proxy НЕ передаём: pipeline читает из env UPSTREAM_PROXY сам.
           # Так многострочный секрет корректно парсится в массив.
           node src/main.js \
-            --concurrency 6 \
-            --max-latency 3000 \
+            --concurrency 12 \
+            --max-latency 2500 \
             --no-speed
 
       - name: Upload probe log
