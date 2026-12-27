@@ -6,9 +6,11 @@ export class Source {
   constructor(name, url) { this.name = name; this.url = url; }
 }
 
-export function loadSources(p) {
-  if (!fs.existsSync(p)) return [];
-  const text = readText(p);
+// NEW: парсинг из текста (не из файла). Формат тот же, что в sources.txt:
+//   <name> <url>
+// или просто:
+//   <url>
+export function parseSources(text, origin = 'sources') {
   const out = [];
   text.split('\n').forEach((line, i) => {
     const t = line.trim();
@@ -18,11 +20,17 @@ export function loadSources(p) {
     if (parts.length >= 2) { [name, url] = parts; }
     else { url = parts[0]; name = url; }
     if (!/^https?:\/\//.test(url)) {
-      throw NError.config(`${p}:${i + 1}: URL must be http(s): ${url}`);
+      throw NError.config(`${origin}:${i + 1}: URL must be http(s): ${url}`);
     }
     out.push(new Source(name, url));
   });
   return out;
+}
+
+export function loadSources(p) {
+  if (!fs.existsSync(p)) return [];
+  const text = readText(p);
+  return parseSources(text, p);
 }
 
 export function loadTelegramChannels(p) {
