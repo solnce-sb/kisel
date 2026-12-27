@@ -35,7 +35,14 @@ export function intoSettings(raw) {
   if (I.name && I.name.trim()) s.name = I.name.trim();
   if (I.announce && I.announce.trim()) s.announce = I.announce.trim();
   if (I.sni_file && I.sni_file.trim()) s.sniFile = I.sni_file.trim();
-  // NEW: upstream
-  if (U.proxy && String(U.proxy).trim()) s.upstreamProxy = String(U.proxy).trim();
+
+  // NEW: upstream — поддерживаются оба варианта TOML:
+  //   [upstream] proxy = "..."               (single)
+  //   [upstream] proxies = ["...", "..."]    (array)
+  if (Array.isArray(U.proxies)) {
+    s.upstreamProxies = U.proxies.map(x => String(x).trim()).filter(Boolean);
+  } else if (U.proxy && String(U.proxy).trim()) {
+    s.upstreamProxies = [String(U.proxy).trim()];
+  }
   return s;
 }
