@@ -18,7 +18,6 @@ import { loadSni, generateVariants } from './outputs.js';
 const MAX_SOURCE_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 40_000;
 
-// FIX: убрали apple.com — он почти никогда не спасает, но +5с на каждом dead.
 const LATENCY_URL_FALLBACKS = [
   'https://www.gstatic.com/generate_204',
   'https://cp.cloudflare.com/generate_204',
@@ -28,8 +27,6 @@ const PROGRESS_FILE = 'progress.json';
 const AUTO_BLACKLIST_FILE = 'blacklist_auto.txt';
 let _lastProgressWrite = 0;
 
-// NEW: effectiveLatencyUrls — порядок URL для latency-теста, определённый preflight'ом.
-// Если upstream не работает — preflight не запускался → используется LATENCY_URL_FALLBACKS.
 let effectiveLatencyUrls = null;
 
 function redactUrl(u) {
@@ -57,9 +54,6 @@ function writeProgress(outDir, data) {
   } catch {}
 }
 
-// TCP-level отказ: "dial tcp 1.2.3.4:443: connect: connection refused".
-// В chained-режиме НЕ работает — dial делает upstream-сервер, а его ошибка
-// возвращается к нам без деталей. Работает в direct-режиме (fallback при мёртвом upstream).
 function extractRefusedIp(stderr) {
   if (!stderr) return null;
   const patterns = [
@@ -73,9 +67,6 @@ function extractRefusedIp(stderr) {
   return null;
 }
 
-// REALITY cert error — сервер предъявил настоящий сертификат вместо подмены.
-// Значит pbk/sid из подписки не подходят к серверу → с этим конфигом кандидат не заработает никогда.
-// Работает и в chained, и в direct.
 function detectRealityCertError(stderr) {
   if (!stderr) return false;
   return /REALITY:\s*received real certificate/i.test(stderr);
@@ -148,7 +139,6 @@ export async function run(settings) {
   outcome.startedAt = Date.now();
   const started = Date.now();
 
-  // Reset module-level state на каждый запуск (важно при повторных вызовах из одного процесса).
   effectiveLatencyUrls = null;
 
   try {
@@ -231,14 +221,14 @@ export async function run(settings) {
 
   for (const r of tgResults) sourceResults.push(r);
 
-  // NEW: сводка fetch в probe.log — чтобы видеть медленные/пустые источники.
-  // Полезно, когда preflight долго не начинается (retry по 40с).
+  // SOURCE FETCH сводка в probe.log (новое: показывает limit)
   try {
     const fetchLogLines = ['=== SOURCE FETCH ==='];
     fetchLogLines.push(`started: ${new Date(started).toISOString()}`);
     fetchLogLines.push(`done at: ${new Date().toISOString()} (elapsed ${Date.now() - started}ms)`);
     for (const r of sourceResults) {
-      fetchLogLines.push(`  ${r.entry.name}\t${redactUrl(r.entry.url)}\traw=${r.rawLinks}\tparsed=${r.nodes.length}\ttook=${r.tookMs}ms\t${r.error ? 'ERROR: ' + r.error : 'ok'}`);
+      // NEW: limit в логе
+      fetchLogLines.push(`  ${r.entry.name}\t${redactUrl(r.entry.url)}\tlimit=${r.entry.limit || 0}\traw=${r.rawLinks}\tparsed=${r.nodes.length}\ttook=${r.tookMs}ms\t${r.error ? 'ERROR: ' + r.error : 'ok'}`);
     }
     fetchLogLines.push('');
     fs.appendFileSync(path.join(settings.outDir, 'probe.log'), fetchLogLines.join('\n') + '\n');
@@ -248,9 +238,17 @@ export async function run(settings) {
   for (const r of sourceResults) {
     totalCfg += r.rawLinks;
     totalParsedCfg += r.nodes.length;
-    const stat = { name: r.entry.name, url: r.entry.url, rawLinks: r.rawLinks, parsed: r.nodes.length, unique: 0, alive: 0, passed: 0, error: r.error, fetchMs: r.tookMs };
+    // NEW: limit в stats
+    const stat = { name: r.entry.name, url: r.entry.url, limit: r.entry.limit || 0, rawLinks: r.rawLinks, parsed: r.nodes.length, unique: 0, alive: 0, passed: 0, error: r.error, fetchMs: r.tookMs };
     stats.push(stat);
-    const perSource = settings.perSource > 0 ? Math.min(r.nodes.length, settings.perSource) : r.nodes.length;
+
+    // NEW: per-source limit. Effective = min(source.limit, settings.perSource), если оба заданы.
+    // Если ни одного — не ограничиваем (берём все ноды источника).
+    const limits = [];
+    if (r.entry.limit > 0) limits.push(r.entry.limit);
+    if (settings.perSource > 0) limits.push(settings.perSource);
+    const perSource = limits.length ? Math.min(r.nodes.length, ...limits) : r.nodes.length;
+
     groups.push(r.nodes.slice(0, perSource).map(n => ({ node: n, source: r.entry.name })));
   }
   outcome.totalCfg = totalCfg;
@@ -330,8 +328,6 @@ export async function run(settings) {
     if (!settings.quiet) console.error(`xray check failed: ${e.message}`);
   }
 
-  // NEW: adaptive preflight — перебираем все latency URLs через upstream.
-  // Если gstatic через апстрим не работает, а cloudflare работает → cloudflare станет первым.
   if (upstreamNode) {
     const logLines = [`[${new Date().toISOString()}] UPSTREAM PREFLIGHT ${upstreamNode.protocol}://${upstreamNode.address}:${upstreamNode.port}`];
     let testTunnel = null;
@@ -347,7 +343,6 @@ export async function run(settings) {
       logLines.push(`  exit: ${exit ? exit.ip + (exit.country ? ' (' + exit.country + ')' : '') : 'null'}`);
       if (!exit || !exit.ip) throw new Error('no exit ip from upstream');
 
-      // NEW: перебор всех latency URLs через апстрим.
       const preflightUrls = [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
       const working = [];
       for (const u of preflightUrls) {
@@ -358,7 +353,6 @@ export async function run(settings) {
       if (working.length === 0) {
         throw new Error('no latency to any URL through upstream');
       }
-      // Reorder: рабочие URL в начало, остальные — fallback.
       effectiveLatencyUrls = [...new Set([...working, ...preflightUrls])];
       logLines.push(`  effective order: ${effectiveLatencyUrls.map(shortHost).join(' > ')}`);
 
@@ -391,7 +385,7 @@ export async function run(settings) {
         console.error(`upstream failed (${outcome.upstreamError}), falling back to direct`);
       }
       upstreamNode = null;
-      effectiveLatencyUrls = null;   // direct → используем дефолтный порядок
+      effectiveLatencyUrls = null;
     }
 
     try {
@@ -429,8 +423,6 @@ export async function run(settings) {
   let probedDone = 0;
   const probedTotal = chunks.reduce((a, c) => a + c.length, 0);
 
-  // NEW: локальная копия списка latency URL для воркера.
-  // effectiveLatencyUrls задан preflight'ом → рабочий URL идёт первым, остальные — fallback.
   const latencyUrls = effectiveLatencyUrls || [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
 
   writeProgress(settings.outDir, {
@@ -506,7 +498,6 @@ export async function run(settings) {
             (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
           );
 
-          // NEW: используем адаптивный порядок URL (рабочий — первым).
           latency = null;
           for (const url of latencyUrls) {
             latency = await tunnel.latencyMedian(url, 3, settings.latencyTimeout);
@@ -578,7 +569,6 @@ export async function run(settings) {
             cand, outcomeKind, outcomeReason, latency, exit, mbps, openError, stderr,
           });
 
-          // Auto-blacklist при dead: два паттерна.
           if (outcomeKind === 'dead' && stderr) {
             const refusedIp = extractRefusedIp(stderr);
             if (refusedIp && appendAutoBlacklist(settings.outDir, refusedIp)) {
@@ -837,7 +827,8 @@ function writeDeadAndReport(outDir, stats, extra) {
   const reportLines = [`# sources: ${stats.length}`];
   for (const s of stats) {
     const err = (s.error || '').replace(/https?:\/\/[^\s]+/g, '[url]');
-    reportLines.push(`${s.name}\t${redactUrl(s.url)}\traw=${s.rawLinks}\tparsed=${s.parsed}\tunique=${s.unique}\tpassed=${s.passed}\terror=${err}`);
+    // NEW: limit в отчёте
+    reportLines.push(`${s.name}\t${redactUrl(s.url)}\tlimit=${s.limit || 0}\traw=${s.rawLinks}\tparsed=${s.parsed}\tunique=${s.unique}\tpassed=${s.passed}\terror=${err}`);
   }
   writeText(path.join(outDir, 'source_report.txt'), reportLines.join('\n'));
 }
