@@ -28,6 +28,10 @@ const PROGRESS_FILE = 'progress.json';
 const AUTO_BLACKLIST_FILE = 'blacklist_auto.txt';
 let _lastProgressWrite = 0;
 
+// NEW: effectiveLatencyUrls — порядок URL для latency-теста, определённый preflight'ом.
+// Если upstream не работает — preflight не запускался → используется LATENCY_URL_FALLBACKS.
+let effectiveLatencyUrls = null;
+
 function redactUrl(u) {
   if (!u) return '';
   try {
@@ -36,6 +40,10 @@ function redactUrl(u) {
   } catch {
     return '[invalid url]';
   }
+}
+
+function shortHost(u) {
+  try { return new URL(u).host; } catch { return String(u).slice(0, 40); }
 }
 
 function writeProgress(outDir, data) {
@@ -65,9 +73,9 @@ function extractRefusedIp(stderr) {
   return null;
 }
 
-// NEW: REALITY cert error — сервер предъявил настоящий сертификат вместо подмены.
+// REALITY cert error — сервер предъявил настоящий сертификат вместо подмены.
 // Значит pbk/sid из подписки не подходят к серверу → с этим конфигом кандидат не заработает никогда.
-// Работает и в chained, и в direct (TLS-слой отдаёт ошибку напрямую, не теряется у апстрима).
+// Работает и в chained, и в direct.
 function detectRealityCertError(stderr) {
   if (!stderr) return false;
   return /REALITY:\s*received real certificate/i.test(stderr);
@@ -139,6 +147,9 @@ export async function run(settings) {
   const outcome = new Outcome();
   outcome.startedAt = Date.now();
   const started = Date.now();
+
+  // Reset module-level state на каждый запуск (важно при повторных вызовах из одного процесса).
+  effectiveLatencyUrls = null;
 
   try {
     fs.mkdirSync(settings.outDir, { recursive: true });
@@ -220,6 +231,19 @@ export async function run(settings) {
 
   for (const r of tgResults) sourceResults.push(r);
 
+  // NEW: сводка fetch в probe.log — чтобы видеть медленные/пустые источники.
+  // Полезно, когда preflight долго не начинается (retry по 40с).
+  try {
+    const fetchLogLines = ['=== SOURCE FETCH ==='];
+    fetchLogLines.push(`started: ${new Date(started).toISOString()}`);
+    fetchLogLines.push(`done at: ${new Date().toISOString()} (elapsed ${Date.now() - started}ms)`);
+    for (const r of sourceResults) {
+      fetchLogLines.push(`  ${r.entry.name}\t${redactUrl(r.entry.url)}\traw=${r.rawLinks}\tparsed=${r.nodes.length}\ttook=${r.tookMs}ms\t${r.error ? 'ERROR: ' + r.error : 'ok'}`);
+    }
+    fetchLogLines.push('');
+    fs.appendFileSync(path.join(settings.outDir, 'probe.log'), fetchLogLines.join('\n') + '\n');
+  } catch {}
+
   let totalCfg = 0, totalParsedCfg = 0;
   for (const r of sourceResults) {
     totalCfg += r.rawLinks;
@@ -289,8 +313,6 @@ export async function run(settings) {
     }
   }
 
-  // FIX: resolved map строится ВСЕГДА (не только при непустом blacklist) —
-  // нужен для резолва доменов при REALITY auto-blacklist (candidate.address → IP).
   const resolved = await resolveAll(candidates.map(c => c.node.address), 32);
 
   let xray = Xray.system();
@@ -308,6 +330,8 @@ export async function run(settings) {
     if (!settings.quiet) console.error(`xray check failed: ${e.message}`);
   }
 
+  // NEW: adaptive preflight — перебираем все latency URLs через upstream.
+  // Если gstatic через апстрим не работает, а cloudflare работает → cloudflare станет первым.
   if (upstreamNode) {
     const logLines = [`[${new Date().toISOString()}] UPSTREAM PREFLIGHT ${upstreamNode.protocol}://${upstreamNode.address}:${upstreamNode.port}`];
     let testTunnel = null;
@@ -323,11 +347,23 @@ export async function run(settings) {
       logLines.push(`  exit: ${exit ? exit.ip + (exit.country ? ' (' + exit.country + ')' : '') : 'null'}`);
       if (!exit || !exit.ip) throw new Error('no exit ip from upstream');
 
-      const lat = await testTunnel.latency('https://www.gstatic.com/generate_204', 1_000_000, 8000);
-      logLines.push(`  latency (gstatic): ${lat != null ? lat + 'ms' : 'FAIL'}`);
+      // NEW: перебор всех latency URLs через апстрим.
+      const preflightUrls = [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
+      const working = [];
+      for (const u of preflightUrls) {
+        const lat = await testTunnel.latency(u, 1_000_000, 8000);
+        logLines.push(`  latency (${shortHost(u)}): ${lat != null ? lat + 'ms' : 'FAIL'}`);
+        if (lat != null) working.push(u);
+      }
+      if (working.length === 0) {
+        throw new Error('no latency to any URL through upstream');
+      }
+      // Reorder: рабочие URL в начало, остальные — fallback.
+      effectiveLatencyUrls = [...new Set([...working, ...preflightUrls])];
+      logLines.push(`  effective order: ${effectiveLatencyUrls.map(shortHost).join(' > ')}`);
 
       if (!settings.quiet) {
-        console.error(`upstream ok: exit ${exit.ip}${exit.country ? ' (' + exit.country + ')' : ''}${lat != null ? ', latency ' + lat + 'ms' : ', LATENCY FAIL'}`);
+        console.error(`upstream ok: exit ${exit.ip}${exit.country ? ' (' + exit.country + ')' : ''}, latency ${shortHost(effectiveLatencyUrls[0])}=${working.length}/${preflightUrls.length} URLs work`);
       }
     } catch (e) {
       preflightError = e;
@@ -355,6 +391,7 @@ export async function run(settings) {
         console.error(`upstream failed (${outcome.upstreamError}), falling back to direct`);
       }
       upstreamNode = null;
+      effectiveLatencyUrls = null;   // direct → используем дефолтный порядок
     }
 
     try {
@@ -391,6 +428,10 @@ export async function run(settings) {
   const concurrency = Math.max(1, settings.concurrency);
   let probedDone = 0;
   const probedTotal = chunks.reduce((a, c) => a + c.length, 0);
+
+  // NEW: локальная копия списка latency URL для воркера.
+  // effectiveLatencyUrls задан preflight'ом → рабочий URL идёт первым, остальные — fallback.
+  const latencyUrls = effectiveLatencyUrls || [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
 
   writeProgress(settings.outDir, {
     status: 'running', phase: 'probing',
@@ -465,9 +506,9 @@ export async function run(settings) {
             (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
           );
 
-          const urls = [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
+          // NEW: используем адаптивный порядок URL (рабочий — первым).
           latency = null;
-          for (const url of urls) {
+          for (const url of latencyUrls) {
             latency = await tunnel.latencyMedian(url, 3, settings.latencyTimeout);
             if (latency != null) break;
           }
@@ -539,13 +580,10 @@ export async function run(settings) {
 
           // Auto-blacklist при dead: два паттерна.
           if (outcomeKind === 'dead' && stderr) {
-            // 1. TCP-level отказ (работает в direct-режиме — при мёртвом upstream).
             const refusedIp = extractRefusedIp(stderr);
             if (refusedIp && appendAutoBlacklist(settings.outDir, refusedIp)) {
               outcome.autoBlacklistAdded++;
             }
-            // 2. REALITY cert error — сервер предъявил настоящий сертификат,
-            //    pbk/sid не подходят. Работает и в chained, и в direct.
             if (detectRealityCertError(stderr) && cand.node.security === 'reality') {
               const addr = cand.node.address;
               if (/^\d+\.\d+\.\d+\.\d+$/.test(addr)) {
@@ -553,7 +591,6 @@ export async function run(settings) {
                   outcome.autoBlacklistAdded++;
                 }
               } else {
-                // Домен — резолвим через resolved map (строится всегда в этом файле).
                 const ips = resolved.get(addr) || [];
                 for (const ip of ips) {
                   if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
@@ -621,11 +658,13 @@ export async function run(settings) {
       ? `FAILED (${outcome.upstreamError}) — direct fallback`
       : (upstreamNode ? 'chained' : 'disabled');
     const sourcesStatus = settings.sourcesInline ? 'SOURCES_LIST env' : settings.sources;
+    const latencyOrder = latencyUrls.map(shortHost).join(' > ');
     const summary = [
       '=== SUMMARY ===',
       `elapsed: ${Date.now() - started}ms`,
       `sources from: ${sourcesStatus}`,
       `upstream: ${upstreamStatus}`,
+      `latency order: ${latencyOrder}`,
       `total probed: ${probedDone}`,
       `published: ${publish.length}`,
       `dead: ${dead.length}`,
