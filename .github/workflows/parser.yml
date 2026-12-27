@@ -45,18 +45,20 @@ jobs:
       - name: Run Parser
         env:
           UPSTREAM_PROXY: ${{ secrets.UPSTREAM_PROXY }}
+          SOURCES_LIST: ${{ secrets.SOURCES_LIST }}
         run: |
-          # Upstream-прокси берётся из Repository Secret UPSTREAM_PROXY.
-          # Если секрет не задан (форк, локальный запуск) — фича выключена,
-          # парсер работает напрямую с раннера.
-          #
+          # Upstream-прокси и список источников — из Repository Secrets.
+          # Если секрет не задан (форк, локальный запуск) — соответствующий шаг отключается.
           # GitHub Actions сам маскирует secrets.* в логах как ***.
-          # Дополнительная маскировка через ::add-mask:: — defense in depth.
           if [ -n "$UPSTREAM_PROXY" ]; then
-            echo "::add-mask::$UPSTREAM_PROXY"
             echo "upstream: using secret UPSTREAM_PROXY"
           else
             echo "upstream: secret not set — parser will run direct (no chain)"
+          fi
+          if [ -n "$SOURCES_LIST" ]; then
+            echo "sources: using secret SOURCES_LIST ($(printf '%s' "$SOURCES_LIST" | grep -c '^[^#[:space:]]') entries)"
+          else
+            echo "sources: secret not set — falling back to sources.txt file"
           fi
 
           ARGS=(--concurrency 10 --max-latency 5000 --no-speed)
@@ -92,9 +94,6 @@ jobs:
 
           git commit -m "Auto-update: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-          # Fetch, then merge preferring our sub/* content.
-          # -X ours handles regular content conflicts.
-          # Modify/delete conflicts need explicit staging of our version.
           git fetch origin main
           if ! git merge --no-edit -X ours origin/main; then
             echo "Conflict during merge — keeping local sub/*"
