@@ -3,26 +3,43 @@ import { NError } from './error.js';
 import { readText } from './util.js';
 
 export class Source {
-  constructor(name, url) { this.name = name; this.url = url; }
+  constructor(name, url, limit = 0) {
+    this.name = name;
+    this.url = url;
+    this.limit = limit;   // 0 = no limit
+  }
 }
 
-// NEW: парсинг из текста (не из файла). Формат тот же, что в sources.txt:
-//   <name> <url>
-// или просто:
-//   <url>
+// Формат строки в sources.txt / SOURCES_LIST:
+//   <url>                       → name=url, no limit
+//   <name> <url>                → name=name, no limit
+//   <name> <limit> <url>        → name=name, limit=N
+//   <limit> <url>               → name=url, limit=N
+//   <url> <limit>               → name=url, limit=N
+// <limit> — целое положительное число. Из источника берётся не более N нод.
 export function parseSources(text, origin = 'sources') {
   const out = [];
   text.split('\n').forEach((line, i) => {
     const t = line.trim();
     if (!t || t.startsWith('#')) return;
     const parts = t.split(/\s+/);
-    let name, url;
-    if (parts.length >= 2) { [name, url] = parts; }
-    else { url = parts[0]; name = url; }
-    if (!/^https?:\/\//.test(url)) {
-      throw NError.config(`${origin}:${i + 1}: URL must be http(s): ${url}`);
+    let name = null;
+    let limit = 0;
+    let url = null;
+    for (const part of parts) {
+      if (url === null && /^https?:\/\//.test(part)) {
+        url = part;
+      } else if (name === null && !/^[1-9]\d*$/.test(part)) {
+        name = part;
+      } else if (limit === 0 && /^[1-9]\d*$/.test(part)) {
+        limit = Number(part);
+      }
     }
-    out.push(new Source(name, url));
+    if (!url) {
+      throw NError.config(`${origin}:${i + 1}: URL must be http(s): ${t}`);
+    }
+    if (!name) name = url;
+    out.push(new Source(name, url, limit));
   });
   return out;
 }
