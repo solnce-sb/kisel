@@ -7,10 +7,11 @@ export const NODE_TIMEOUT = 20_000;
 export class Settings {
   constructor() {
     this.sources = 'sources.txt';
+    this.sourcesInline = null;              // NEW: текст источников из env SOURCES_LIST (secret)
     this.tg = 'tg.txt';
     this.blacklist = 'blacklist.txt';
     this.sniFile = 'sni.txt';
-    this.upstreamProxy = null;              // NEW: VLESS/Trojan/... URL или null
+    this.upstreamProxy = null;
     this.outDir = 'sub';
     this.maxNodes = null;
     this.perSource = 0;
