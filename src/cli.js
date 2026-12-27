@@ -18,7 +18,7 @@ INPUT:
   --blacklist PATH        IP/CIDR blacklist (default: blacklist.txt)
   --sni PATH              SNI override value file (default: sni.txt)
   --max-nodes N           stop after N candidates
-  --per-source N          cap per source
+  --per-source N          global cap per source (each source line can override with smaller limit)
   --max-sources N         fetch at most N sources
   --resume                skip links already in <out>/dead.txt
   --retry-dead N          extra attempts for dead
@@ -49,6 +49,16 @@ OTHER:
 
 ENVIRONMENT:
   SOURCES_LIST            if set (non-empty), overrides --sources file (source list text, newline-separated)
+  UPSTREAM_PROXY          if set, used as upstream proxy URL (same as --upstream-proxy)
+
+SOURCES FORMAT:
+  Each line in sources.txt / SOURCES_LIST:
+    <url>                 name = url, no limit
+    <name> <url>          name, no limit
+    <name> <limit> <url>  name, limit=N nodes max from this source
+    <limit> <url>         name = url, limit=N
+    <url> <limit>         name = url, limit=N
+  Comments (#) and empty lines are ignored.
 `;
 
 function num(raw, flag) {
@@ -135,10 +145,16 @@ export function parse(argv) {
   }
   if (s.fetchConcurrency === 0) s.fetchConcurrency = 1;
 
-  // NEW: sources из env (SOURCES_LIST — обычно GitHub secret).
+  // sources из env (SOURCES_LIST — обычно GitHub secret).
   // Если задано (непустая строка) — переопределяет --sources file.
   if (process.env.SOURCES_LIST && process.env.SOURCES_LIST.trim()) {
     s.sourcesInline = process.env.SOURCES_LIST;
+  }
+
+  // upstream proxy из env (UPSTREAM_PROXY — обычно GitHub secret).
+  // CLI --upstream-proxy имеет приоритет (если задан явно), иначе — env.
+  if (!s.upstreamProxy && process.env.UPSTREAM_PROXY && process.env.UPSTREAM_PROXY.trim()) {
+    s.upstreamProxy = process.env.UPSTREAM_PROXY.trim();
   }
 
   return { kind: 'run', settings: s };
