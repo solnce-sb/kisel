@@ -7,11 +7,11 @@ export const NODE_TIMEOUT = 20_000;
 export class Settings {
   constructor() {
     this.sources = 'sources.txt';
-    this.sourcesInline = null;              // NEW: текст источников из env SOURCES_LIST (secret)
+    this.sourcesInline = null;
     this.tg = 'tg.txt';
     this.blacklist = 'blacklist.txt';
     this.sniFile = 'sni.txt';
-    this.upstreamProxy = null;
+    this.upstreamProxies = [];             // NEW: массив URL'ов (fallback по порядку)
     this.outDir = 'sub';
     this.maxNodes = null;
     this.perSource = 0;
