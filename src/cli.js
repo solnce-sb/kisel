@@ -24,7 +24,8 @@ INPUT:
   --retry-dead N          extra attempts for dead
 
 PROBING:
-  --upstream-proxy URL    chain all probes through this proxy (VLESS/Trojan/SS/TUIC/Hysteria2)
+  --upstream-proxy URL    chain all probes through this proxy (repeatable)
+                          preflight picks the first live one; if none — direct fallback
   --concurrency N
   --speed-concurrency N
   --timeout SECS
@@ -49,7 +50,8 @@ OTHER:
 
 ENVIRONMENT:
   SOURCES_LIST            if set (non-empty), overrides --sources file (source list text, newline-separated)
-  UPSTREAM_PROXY          if set, used as upstream proxy URL (same as --upstream-proxy)
+  UPSTREAM_PROXY          if set, newline-separated list of upstream proxies (or single URL)
+                          --upstream-proxy takes priority if given; otherwise env is used
 
 SOURCES FORMAT:
   Each line in sources.txt / SOURCES_LIST:
@@ -90,6 +92,7 @@ export function parse(argv) {
   else s = new Settings();
 
   let speedUrlsGiven = false;
+  let upstreamFlagGiven = false;   // NEW: если флаг передан — перезаписываем то, что было в TOML/env
   let i = 0;
   while (i < argv.length) {
     const arg = argv[i];
@@ -110,7 +113,10 @@ export function parse(argv) {
       case '--tg': s.tg = value('--tg'); break;
       case '--blacklist': s.blacklist = value('--blacklist'); break;
       case '--sni': s.sniFile = value('--sni'); break;
-      case '--upstream-proxy': s.upstreamProxy = value('--upstream-proxy'); break;
+      case '--upstream-proxy': {
+        if (!upstreamFlagGiven) { s.upstreamProxies = []; upstreamFlagGiven = true; }
+        s.upstreamProxies.push(value('--upstream-proxy')); break;
+      }
       case '--out': s.outDir = value('--out'); break;
       case '--max-nodes': s.maxNodes = num(value('--max-nodes'), '--max-nodes'); break;
       case '--per-source': s.perSource = num(value('--per-source'), '--per-source'); break;
@@ -146,15 +152,18 @@ export function parse(argv) {
   if (s.fetchConcurrency === 0) s.fetchConcurrency = 1;
 
   // sources из env (SOURCES_LIST — обычно GitHub secret).
-  // Если задано (непустая строка) — переопределяет --sources file.
   if (process.env.SOURCES_LIST && process.env.SOURCES_LIST.trim()) {
     s.sourcesInline = process.env.SOURCES_LIST;
   }
 
-  // upstream proxy из env (UPSTREAM_PROXY — обычно GitHub secret).
-  // CLI --upstream-proxy имеет приоритет (если задан явно), иначе — env.
-  if (!s.upstreamProxy && process.env.UPSTREAM_PROXY && process.env.UPSTREAM_PROXY.trim()) {
-    s.upstreamProxy = process.env.UPSTREAM_PROXY.trim();
+  // NEW: upstream из env (UPSTREAM_PROXY), если CLI-флаг не задан.
+  // Формат: одна или несколько строк, каждая — URL прокси.
+  if (!upstreamFlagGiven && process.env.UPSTREAM_PROXY && process.env.UPSTREAM_PROXY.trim()) {
+    const list = process.env.UPSTREAM_PROXY
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(Boolean);
+    if (list.length) s.upstreamProxies = list;
   }
 
   return { kind: 'run', settings: s };
