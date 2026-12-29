@@ -11,7 +11,9 @@ export class Settings {
     this.tg = 'tg.txt';
     this.blacklist = 'blacklist.txt';
     this.sniFile = 'sni.txt';
-    this.upstreamProxies = [];             // NEW: массив URL'ов (fallback по порядку)
+    this.upstreamProxies = [];
+    this.verifyEnabled = false;             // NEW
+    this.verifyProxies = [];                // NEW
     this.outDir = 'sub';
     this.maxNodes = null;
     this.perSource = 0;
