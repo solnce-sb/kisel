@@ -25,7 +25,6 @@ INPUT:
 
 PROBING:
   --upstream-proxy URL    chain all probes through this proxy (repeatable)
-                          preflight picks the first live one; if none — direct fallback
   --concurrency N
   --speed-concurrency N
   --timeout SECS
@@ -38,6 +37,11 @@ PROBING:
   --threshold MBPS
   --no-speed
 
+VERIFY:
+  --verify                enable verify pass (override TOML [verify] enabled)
+  --no-verify             disable verify pass (override TOML [verify] enabled)
+  --verify-proxy URL      verify proxy URL (repeatable); overrides env VERIFY_PROXY
+
 OUTPUT:
   --out DIR
   --dry-run
@@ -49,17 +53,16 @@ OTHER:
   -V, --version
 
 ENVIRONMENT:
-  SOURCES_LIST            if set (non-empty), overrides --sources file (source list text, newline-separated)
-  UPSTREAM_PROXY          if set, newline-separated list of upstream proxies (or single URL)
-                          --upstream-proxy takes priority if given; otherwise env is used
+  SOURCES_LIST            if set (non-empty), overrides --sources file
+  UPSTREAM_PROXY          newline-separated list of upstream proxies (or single URL)
+  VERIFY_PROXY            newline-separated list of verify proxies (or single URL)
+                          only used when verify is enabled
 
 SOURCES FORMAT:
   Each line in sources.txt / SOURCES_LIST:
     <url>                 name = url, no limit
     <name> <url>          name, no limit
     <name> <limit> <url>  name, limit=N nodes max from this source
-    <limit> <url>         name = url, limit=N
-    <url> <limit>         name = url, limit=N
   Comments (#) and empty lines are ignored.
 `;
 
@@ -92,7 +95,8 @@ export function parse(argv) {
   else s = new Settings();
 
   let speedUrlsGiven = false;
-  let upstreamFlagGiven = false;   // NEW: если флаг передан — перезаписываем то, что было в TOML/env
+  let upstreamFlagGiven = false;
+  let verifyProxiesFlagGiven = false;
   let i = 0;
   while (i < argv.length) {
     const arg = argv[i];
@@ -116,6 +120,12 @@ export function parse(argv) {
       case '--upstream-proxy': {
         if (!upstreamFlagGiven) { s.upstreamProxies = []; upstreamFlagGiven = true; }
         s.upstreamProxies.push(value('--upstream-proxy')); break;
+      }
+      case '--verify': s.verifyEnabled = true; break;
+      case '--no-verify': s.verifyEnabled = false; break;
+      case '--verify-proxy': {
+        if (!verifyProxiesFlagGiven) { s.verifyProxies = []; verifyProxiesFlagGiven = true; }
+        s.verifyProxies.push(value('--verify-proxy')); break;
       }
       case '--out': s.outDir = value('--out'); break;
       case '--max-nodes': s.maxNodes = num(value('--max-nodes'), '--max-nodes'); break;
@@ -151,19 +161,16 @@ export function parse(argv) {
   }
   if (s.fetchConcurrency === 0) s.fetchConcurrency = 1;
 
-  // sources из env (SOURCES_LIST — обычно GitHub secret).
   if (process.env.SOURCES_LIST && process.env.SOURCES_LIST.trim()) {
     s.sourcesInline = process.env.SOURCES_LIST;
   }
-
-  // NEW: upstream из env (UPSTREAM_PROXY), если CLI-флаг не задан.
-  // Формат: одна или несколько строк, каждая — URL прокси.
   if (!upstreamFlagGiven && process.env.UPSTREAM_PROXY && process.env.UPSTREAM_PROXY.trim()) {
-    const list = process.env.UPSTREAM_PROXY
-      .split(/\r?\n/)
-      .map(l => l.trim())
-      .filter(Boolean);
+    const list = process.env.UPSTREAM_PROXY.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     if (list.length) s.upstreamProxies = list;
+  }
+  if (!verifyProxiesFlagGiven && process.env.VERIFY_PROXY && process.env.VERIFY_PROXY.trim()) {
+    const list = process.env.VERIFY_PROXY.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (list.length) s.verifyProxies = list;
   }
 
   return { kind: 'run', settings: s };
