@@ -14,7 +14,9 @@ export class Settings {
     this.upstreamProxies = [];
     this.verifyEnabled = false;
     this.verifyProxies = [];
-    this.autoBlacklistEnabled = true;       // NEW: [blacklist] auto = true/false
+    this.autoBlacklistEnabled = true;
+    this.fatEnabled = true;                 // NEW
+    this.fatSourcesInline = null;           // NEW: текст источников жирных из env FAT_SOURCES_LIST
     this.outDir = 'sub';
     this.maxNodes = null;
     this.perSource = 0;
