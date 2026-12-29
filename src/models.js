@@ -73,7 +73,14 @@ export class Outcome {
     this.thresholdMbps = 0;
     this.startedAt = Date.now();
     this.elapsedMs = 0;
-    this.autoBlacklistAdded = 0;   // NEW: сколько новых IP добавлено в auto-blacklist за этот прогон
+    this.autoBlacklistAdded = 0;
+    this.upstreamFailed = false;
+    this.upstreamError = null;
+    // NEW: verify stats
+    this.verifyAttempted = 0;
+    this.verifyPassed = 0;
+    this.verifyFailed = 0;
+    this.verifySkippedReason = null;
   }
   totalXrayCfg() { return this.xrayNodes.length; }
 }
