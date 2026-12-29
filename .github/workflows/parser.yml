@@ -46,6 +46,7 @@ jobs:
           UPSTREAM_PROXY: ${{ secrets.UPSTREAM_PROXY }}
           VERIFY_PROXY: ${{ secrets.VERIFY_PROXY }}
           SOURCES_LIST: ${{ secrets.SOURCES_LIST }}
+          FAT_SOURCES_LIST: ${{ secrets.FAT_SOURCES_LIST }}
         run: |
           if [ -n "$UPSTREAM_PROXY" ]; then
             while IFS= read -r line; do
@@ -71,6 +72,16 @@ jobs:
             echo "sources: using secret SOURCES_LIST ($(printf '%s' "$SOURCES_LIST" | grep -c '^[^#[:space:]]') entries)"
           else
             echo "sources: secret not set — falling back to sources.txt file"
+          fi
+
+          if [ -n "$FAT_SOURCES_LIST" ]; then
+            while IFS= read -r line; do
+              [ -n "$line" ] && echo "::add-mask::$line"
+            done <<< "$FAT_SOURCES_LIST"
+            FAT_COUNT=$(printf '%s' "$FAT_SOURCES_LIST" | grep -c '^[^#[:space:]]')
+            echo "fat sources: using secret FAT_SOURCES_LIST ($FAT_COUNT entries)"
+          else
+            echo "fat sources: secret not set — fat sources will be skipped"
           fi
 
           node src/main.js \
