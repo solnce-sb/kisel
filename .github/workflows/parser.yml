@@ -74,8 +74,8 @@ jobs:
           fi
 
           node src/main.js \
-            --concurrency 15 \
-            --max-latency 2500 \
+            --concurrency 8 \
+            --max-latency 5000 \
             --no-speed
 
       - name: Upload probe log
