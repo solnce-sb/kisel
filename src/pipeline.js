@@ -134,7 +134,6 @@ function appendProbeLog(outDir, info) {
   } catch {}
 }
 
-// Универсальный preflight для upstream/verify. Возвращает первый живой прокси.
 async function preflightProxies({ candidates, xray, settings, label, latencyUrlsBase }) {
   const logLines = [`[${new Date().toISOString()}] ${label} — ${candidates.length} candidate(s)`];
   let selected = null;
@@ -236,7 +235,6 @@ export async function run(settings) {
   }
   let upstreamNode = null;
 
-  // Парсинг verify-кандидатов (только если verify enabled)
   let verifyCandidates = [];
   if (settings.verifyEnabled && settings.verifyProxies && settings.verifyProxies.length) {
     for (let i = 0; i < settings.verifyProxies.length; i++) {
@@ -492,7 +490,7 @@ export async function run(settings) {
     _force: true,
   });
 
-  // ===== MAIN PROBE LOOP (без writeOutputs — только в памяти) =====
+  // ===== MAIN PROBE LOOP =====
   for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
     const chunk = chunks[chunkIndex];
     if (!settings.quiet && chunks.length > 1) {
@@ -653,7 +651,6 @@ export async function run(settings) {
 
     await Promise.all(Array.from({ length: concurrency }).map(() => worker()));
 
-    // Rename published (только лейблы, без записи в файлы)
     for (const p of publish) {
       if (renamed.has(p.node)) continue;
       renamed.add(p.node);
@@ -668,11 +665,19 @@ export async function run(settings) {
     }
   }
 
-  // ===== NEW: VERIFY PHASE (до записи в sub/) =====
+  // ===== СТАТИСТИКА MAIN PROBE =====
   outcome.publishedTotal = publish.length;
   outcome.totalDeadCfg = dead.length;
   outcome.totalBlacklistedCfg = blacklisted.length;
   outcome.totalTooSlowCfg = tooSlow.length;
+
+  // ===== WRITE MAIN SUBSCRIPTION (все publish, БЕЗ фильтрации verify) =====
+  await writeOutputs(settings, outcome, publish.map(p => p.node), stats, { dead, blacklisted, tooSlow });
+  if (!settings.quiet) console.error(`  saved ${publish.length} published nodes to sub/ (default + variants)`);
+
+  // ===== NEW: VERIFY PHASE (отдельная подписка hard_checked, main не трогаем) =====
+  let verifiedNodes = [];
+  let verifyRan = false;
 
   if (settings.verifyEnabled && publish.length > 0) {
     const vlog = [`[${new Date().toISOString()}] VERIFY PHASE — ${publish.length} published node(s)`];
@@ -683,7 +688,7 @@ export async function run(settings) {
       vlog.push(`  SKIP: VERIFY_PROXY not set or all candidates invalid`);
       outcome.verifySkippedReason = (settings.verifyProxies && settings.verifyProxies.length > 0) ? 'invalid VERIFY_PROXY' : 'no VERIFY_PROXY';
       verifySkipped = true;
-      if (!settings.quiet) console.error('verify enabled but VERIFY_PROXY not set — skipping, publishing as-is');
+      if (!settings.quiet) console.error('verify enabled but VERIFY_PROXY not set — skipping verify (main sub already written)');
     } else {
       const vpf = await preflightProxies({
         candidates: verifyCandidates, xray, settings, label: 'VERIFY PREFLIGHT',
@@ -693,14 +698,15 @@ export async function run(settings) {
       if (vpf.selected) {
         verifyNode = vpf.selected.node;
       } else {
-        vlog.push(`  SKIP: all verify proxies failed → publishing as-is`);
+        vlog.push(`  SKIP: all verify proxies failed → main sub unaffected, hard_checked not written`);
         outcome.verifySkippedReason = 'all verify proxies failed';
         verifySkipped = true;
-        if (!settings.quiet) console.error('all verify proxies failed — skipping verify, publishing as-is');
+        if (!settings.quiet) console.error('all verify proxies failed — skipping verify (main sub already written)');
       }
     }
 
     if (!verifySkipped && verifyNode) {
+      verifyRan = true;
       const vPassed = [];
       const vFailed = [];
       let vi = 0;
@@ -771,19 +777,10 @@ export async function run(settings) {
       outcome.verifyAttempted = publish.length;
       outcome.verifyPassed = vPassed.length;
       outcome.verifyFailed = vFailed.length;
-
-      for (const f of vFailed) {
-        dead.push({ cand: { node: f.p.node, source: f.p.source }, reason: `verify: ${f.reason}` });
-      }
-
-      publish.length = 0;
-      publish.push(...vPassed);
-
-      outcome.publishedTotal = publish.length;
-      outcome.totalDeadCfg = dead.length;
+      verifiedNodes = vPassed;
 
       if (!settings.quiet) {
-        console.error(`verify: ${vPassed.length} passed of ${outcome.verifyAttempted}, ${vFailed.length} moved to dead`);
+        console.error(`verify: ${vPassed.length} passed of ${outcome.verifyAttempted}, ${vFailed.length} failed (not in hard_checked)`);
       }
     }
 
@@ -795,9 +792,13 @@ export async function run(settings) {
     outcome.verifySkippedReason = 'no published nodes to verify';
   }
 
-  // ===== FINAL WRITE (один раз, после verify) =====
-  await writeOutputs(settings, outcome, publish.map(p => p.node), stats, { dead, blacklisted, tooSlow });
-  if (!settings.quiet) console.error(`  saved ${publish.length} published nodes to sub/ (default + variants)`);
+  // ===== NEW: WRITE hard_checked (только если verify ran и что-то прошло) =====
+  if (verifiedNodes.length > 0) {
+    await writeHardChecked(settings, outcome, verifiedNodes.map(p => p.node));
+    if (!settings.quiet) console.error(`  saved ${verifiedNodes.length} verified nodes to sub/hard_checked`);
+  } else if (verifyRan) {
+    if (!settings.quiet) console.error(`  hard_checked: 0 nodes passed verify — file not written (old file untouched if any)`);
+  }
 
   outcome.xrayNodes = publish.map(p => p.node);
 
@@ -832,7 +833,7 @@ export async function run(settings) {
       `upstream: ${upstreamStatus}`,
       `latency order: ${latencyOrder}`,
       `total probed: ${probedDone}`,
-      `published: ${publish.length}`,
+      `published: ${publish.length} (sub/default)`,
       `dead: ${dead.length}`,
       `blacklisted: ${blacklisted.length}`,
       `tooSlow: ${tooSlow.length}`,
@@ -843,6 +844,11 @@ export async function run(settings) {
       summary.push(`verify: disabled`);
     } else if (outcome.verifyAttempted > 0) {
       summary.push(`verify: ${outcome.verifyPassed}/${outcome.verifyAttempted} passed, ${outcome.verifyFailed} failed`);
+      if (outcome.verifyPassed > 0) {
+        summary.push(`hard_checked: ${outcome.verifyPassed} node(s) written to sub/hard_checked`);
+      } else {
+        summary.push(`hard_checked: not written (0 passed)`);
+      }
     } else if (outcome.verifySkippedReason) {
       summary.push(`verify: skipped (${outcome.verifySkippedReason})`);
     }
@@ -880,6 +886,7 @@ export async function run(settings) {
     verifyAttempted: outcome.verifyAttempted,
     verifyPassed: outcome.verifyPassed,
     verifyFailed: outcome.verifyFailed,
+    hardChecked: verifiedNodes.length,
     _force: true,
   });
   return {
@@ -888,6 +895,43 @@ export async function run(settings) {
     sourcesUsed: stats.filter(s => s.parsed > 0).length,
     duplicates, truncated,
   };
+}
+
+// NEW: запись sub/hard_checked + вариантов с префиксом hard_checked
+async function writeHardChecked(settings, outcome, nodes) {
+  if (!nodes || nodes.length === 0) return;
+  const outDir = settings.outDir;
+  fs.mkdirSync(outDir, { recursive: true });
+
+  let links = '';
+  try { links = renderAll(nodes); }
+  catch (e) { console.error(`ERROR: hard_checked renderAll: ${e.message}`); return; }
+
+  const linkLines = links.split('\n').map(l => l.trim()).filter(l => l.includes('://'));
+  if (linkLines.length === 0) {
+    console.error(`ERROR: hard_checked: no valid links`);
+    return;
+  }
+
+  writeText(path.join(outDir, 'hard_checked'), DEFAULT_HEADERS + linkLines.join('\n'));
+
+  const sni = loadSni(settings.sniFile);
+  try {
+    const variants = await generateVariants(nodes, sni, 'hard_checked');
+    let written = 0;
+    for (const [name, content] of variants) {
+      if (!content) continue;
+      const lines = content.split('\n').map(l => l.trim()).filter(l => l.includes('://'));
+      if (lines.length === 0) continue;
+      writeText(path.join(outDir, name), DEFAULT_HEADERS + lines.join('\n'));
+      written++;
+    }
+    if (!settings.quiet) {
+      console.error(`  hard_checked variants: ${written} file(s)` + (sni ? ` (SNI: ${sni})` : ''));
+    }
+  } catch (e) {
+    console.error(`WARNING: hard_checked variants failed: ${e.message}`);
+  }
 }
 
 async function fetchSourceWithRetry(src, fetchOpts, settings) {
@@ -1031,6 +1075,7 @@ function collectFiles(settings) {
     report: path.join(settings.outDir, 'source_report.txt'),
     probe: path.join(settings.outDir, 'probe.log'),
     autoBlacklist: path.join(settings.outDir, AUTO_BLACKLIST_FILE),
+    hardChecked: path.join(settings.outDir, 'hard_checked'),
   };
 }
 
