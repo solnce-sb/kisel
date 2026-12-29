@@ -27,8 +27,6 @@ const PROGRESS_FILE = 'progress.json';
 const AUTO_BLACKLIST_FILE = 'blacklist_auto.txt';
 let _lastProgressWrite = 0;
 
-// Порядок latency URL, определённый preflight'ом (рабочий — первым).
-// Если preflight не запускался (direct/disabled) — null → используется LATENCY_URL_FALLBACKS.
 let effectiveLatencyUrls = null;
 
 function redactUrl(u) {
@@ -136,6 +134,73 @@ function appendProbeLog(outDir, info) {
   } catch {}
 }
 
+// Универсальный preflight для upstream/verify. Возвращает первый живой прокси.
+async function preflightProxies({ candidates, xray, settings, label, latencyUrlsBase }) {
+  const logLines = [`[${new Date().toISOString()}] ${label} — ${candidates.length} candidate(s)`];
+  let selected = null;
+  let lastError = null;
+  let lastStderr = '';
+
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i];
+    const tag = `${cand.protocol}://${cand.address}:${cand.port}`;
+    logLines.push(`  [${i + 1}/${candidates.length}] ${tag}`);
+    let testTunnel = null;
+    try {
+      testTunnel = await withTimeout(
+        Tunnel.open(cand, xray),
+        30_000,
+        () => new Error(`${label.toLowerCase()} open timeout`),
+        (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
+      );
+      const exit = await testTunnel.exitIp(10_000);
+      logLines.push(`      exit: ${exit ? exit.ip + (exit.country ? ' (' + exit.country + ')' : '') : 'null'}`);
+      if (!exit || !exit.ip) throw new Error('no exit ip');
+
+      const urls = [...new Set([settings.latencyUrl, ...latencyUrlsBase].filter(Boolean))];
+      const working = [];
+      for (const u of urls) {
+        const lat = await testTunnel.latency(u, 1_000_000, 8000);
+        logLines.push(`      latency (${shortHost(u)}): ${lat != null ? lat + 'ms' : 'FAIL'}`);
+        if (lat != null) working.push(u);
+      }
+      if (working.length === 0) throw new Error('no latency to any URL');
+
+      const order = [...new Set([...working, ...urls])];
+      logLines.push(`      effective order: ${order.map(shortHost).join(' > ')}`);
+
+      selected = { node: cand, latencyOrder: order, exit };
+      if (!settings.quiet) {
+        console.error(`${label.toLowerCase()} selected: [${i + 1}/${candidates.length}] ${tag}, exit ${exit.ip}${exit.country ? ' (' + exit.country + ')' : ''}, latency ${shortHost(order[0])}=${working.length}/${urls.length} URLs work`);
+      }
+      break;
+    } catch (e) {
+      lastError = e;
+      lastStderr = testTunnel ? testTunnel.getStderr() : '';
+      logLines.push(`      ERROR: ${e.message || e}`);
+      if (!settings.quiet) {
+        console.error(`${label.toLowerCase()} candidate ${i + 1}/${candidates.length} failed: ${e.message || e}`);
+      }
+    } finally {
+      if (testTunnel) testTunnel.close();
+    }
+  }
+
+  if (!selected && lastStderr) {
+    const { errors, tcpAccepted, total } = filterStderr(lastStderr);
+    if (errors.length > 0 || tcpAccepted > 0) {
+      const meta = [];
+      if (tcpAccepted > 0) meta.push(`${tcpAccepted} tcp accepted`);
+      if (errors.length > 0) meta.push(`${errors.length} error lines`);
+      meta.push(`${total} total`);
+      logLines.push(`  last candidate stderr: ${meta.join(', ')}`);
+      for (const l of errors.slice(0, 8)) logLines.push('    ' + l);
+    }
+  }
+
+  return { selected, logLines, lastError };
+}
+
 export async function run(settings) {
   const outcome = new Outcome();
   outcome.startedAt = Date.now();
@@ -148,8 +213,7 @@ export async function run(settings) {
     fs.writeFileSync(path.join(settings.outDir, 'probe.log'), `# Kisel probe log — run started ${new Date().toISOString()}\n\n`);
   } catch {}
 
-  // NEW: парсим ВСЕ upstream-кандидаты в массив нод.
-  // Невалидные строки — предупреждаем и пропускаем.
+  // Парсинг upstream-кандидатов
   let upstreamCandidates = [];
   if (settings.upstreamProxies && settings.upstreamProxies.length) {
     for (let i = 0; i < settings.upstreamProxies.length; i++) {
@@ -171,6 +235,25 @@ export async function run(settings) {
     }
   }
   let upstreamNode = null;
+
+  // Парсинг verify-кандидатов (только если verify enabled)
+  let verifyCandidates = [];
+  if (settings.verifyEnabled && settings.verifyProxies && settings.verifyProxies.length) {
+    for (let i = 0; i < settings.verifyProxies.length; i++) {
+      const rawUrl = settings.verifyProxies[i];
+      try {
+        const parsed = parseLink(rawUrl);
+        verifyCandidates.push(parsed);
+        if (!settings.quiet) {
+          console.error(`verify candidate ${i + 1}/${settings.verifyProxies.length}: ${parsed.protocol}://${parsed.address}:${parsed.port}`);
+        }
+      } catch (e) {
+        if (!settings.quiet) {
+          console.error(`verify candidate ${i + 1}/${settings.verifyProxies.length}: INVALID (${e.message}) — skipped`);
+        }
+      }
+    }
+  }
 
   if (settings.dryRun && settings.quiet === false) console.error('dry-run: no network calls will be made');
 
@@ -337,87 +420,28 @@ export async function run(settings) {
     if (!settings.quiet) console.error(`xray check failed: ${e.message}`);
   }
 
-  // NEW: preflight — перебираем upstream-кандидатов по очереди.
-  // Берём первый живой (open + exitIp + ≥1 latency URL работает).
-  // Если все мертвы → direct fallback (upstreamNode = null).
+  // ===== UPSTREAM PREFLIGHT =====
   if (upstreamCandidates.length > 0) {
-    const logLines = [`[${new Date().toISOString()}] UPSTREAM PREFLIGHT — ${upstreamCandidates.length} candidate(s)`];
-    let selected = null;
-    let lastError = null;
-    let lastStderr = '';
-
-    for (let i = 0; i < upstreamCandidates.length; i++) {
-      const cand = upstreamCandidates[i];
-      const tag = `${cand.protocol}://${cand.address}:${cand.port}`;
-      logLines.push(`  [${i + 1}/${upstreamCandidates.length}] ${tag}`);
-      let testTunnel = null;
-      try {
-        testTunnel = await withTimeout(
-          Tunnel.open(cand, xray),
-          30_000,
-          () => new Error('upstream open timeout'),
-          (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
-        );
-        const exit = await testTunnel.exitIp(10_000);
-        logLines.push(`      exit: ${exit ? exit.ip + (exit.country ? ' (' + exit.country + ')' : '') : 'null'}`);
-        if (!exit || !exit.ip) throw new Error('no exit ip from upstream');
-
-        const preflightUrls = [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
-        const working = [];
-        for (const u of preflightUrls) {
-          const lat = await testTunnel.latency(u, 1_000_000, 8000);
-          logLines.push(`      latency (${shortHost(u)}): ${lat != null ? lat + 'ms' : 'FAIL'}`);
-          if (lat != null) working.push(u);
-        }
-        if (working.length === 0) throw new Error('no latency to any URL through upstream');
-
-        effectiveLatencyUrls = [...new Set([...working, ...preflightUrls])];
-        logLines.push(`      effective order: ${effectiveLatencyUrls.map(shortHost).join(' > ')}`);
-        selected = cand;
-        if (!settings.quiet) {
-          console.error(`upstream selected: [${i + 1}/${upstreamCandidates.length}] ${tag}, exit ${exit.ip}${exit.country ? ' (' + exit.country + ')' : ''}, latency ${shortHost(effectiveLatencyUrls[0])}=${working.length}/${preflightUrls.length} URLs work`);
-        }
-        break;
-      } catch (e) {
-        lastError = e;
-        lastStderr = testTunnel ? testTunnel.getStderr() : '';
-        logLines.push(`      ERROR: ${e.message || e}`);
-        if (!settings.quiet) {
-          console.error(`upstream candidate ${i + 1}/${upstreamCandidates.length} failed: ${e.message || e}`);
-        }
-      } finally {
-        if (testTunnel) testTunnel.close();
-      }
-    }
-
-    if (!selected) {
+    const pf = await preflightProxies({
+      candidates: upstreamCandidates, xray, settings, label: 'UPSTREAM PREFLIGHT',
+      latencyUrlsBase: LATENCY_URL_FALLBACKS,
+    });
+    if (pf.selected) {
+      upstreamNode = pf.selected.node;
+      effectiveLatencyUrls = pf.selected.latencyOrder;
+    } else {
       outcome.upstreamFailed = true;
-      outcome.upstreamError = lastError ? (lastError.message || String(lastError)) : 'all upstream candidates failed';
-      logLines.push(`  decision: ALL CANDIDATES FAILED → fallback to direct`);
+      outcome.upstreamError = pf.lastError ? (pf.lastError.message || String(pf.lastError)) : 'all upstream candidates failed';
+      pf.logLines.push(`  decision: ALL CANDIDATES FAILED → fallback to direct`);
       if (!settings.quiet) {
         console.error(`all ${upstreamCandidates.length} upstream candidates failed (${outcome.upstreamError}), falling back to direct`);
       }
       upstreamNode = null;
       effectiveLatencyUrls = null;
-
-      if (lastStderr) {
-        const { errors, tcpAccepted, total } = filterStderr(lastStderr);
-        if (errors.length > 0 || tcpAccepted > 0) {
-          const meta = [];
-          if (tcpAccepted > 0) meta.push(`${tcpAccepted} tcp accepted`);
-          if (errors.length > 0) meta.push(`${errors.length} error lines`);
-          meta.push(`${total} total`);
-          logLines.push(`  last candidate stderr: ${meta.join(', ')}`);
-          for (const l of errors.slice(0, 8)) logLines.push('    ' + l);
-        }
-      }
-    } else {
-      upstreamNode = selected;
     }
-
     try {
       fs.mkdirSync(settings.outDir, { recursive: true });
-      fs.appendFileSync(path.join(settings.outDir, 'probe.log'), logLines.join('\n') + '\n\n');
+      fs.appendFileSync(path.join(settings.outDir, 'probe.log'), pf.logLines.join('\n') + '\n\n');
     } catch {}
   }
 
@@ -468,6 +492,7 @@ export async function run(settings) {
     _force: true,
   });
 
+  // ===== MAIN PROBE LOOP (без writeOutputs — только в памяти) =====
   for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
     const chunk = chunks[chunkIndex];
     if (!settings.quiet && chunks.length > 1) {
@@ -628,6 +653,7 @@ export async function run(settings) {
 
     await Promise.all(Array.from({ length: concurrency }).map(() => worker()));
 
+    // Rename published (только лейблы, без записи в файлы)
     for (const p of publish) {
       if (renamed.has(p.node)) continue;
       renamed.add(p.node);
@@ -640,15 +666,138 @@ export async function run(settings) {
       if (p.latency != null) p.node.extra.ping = String(Math.round(p.latency));
       if (p.mbps != null) p.node.extra.mbps = p.mbps.toFixed(1);
     }
-
-    outcome.publishedTotal = publish.length;
-    outcome.totalDeadCfg = dead.length;
-    outcome.totalBlacklistedCfg = blacklisted.length;
-    outcome.totalTooSlowCfg = tooSlow.length;
-
-    await writeOutputs(settings, outcome, publish.map(p => p.node), stats, { dead, blacklisted, tooSlow });
-    if (!settings.quiet) console.error(`  saved ${publish.length} published nodes to sub/ (default + variants)`);
   }
+
+  // ===== NEW: VERIFY PHASE (до записи в sub/) =====
+  outcome.publishedTotal = publish.length;
+  outcome.totalDeadCfg = dead.length;
+  outcome.totalBlacklistedCfg = blacklisted.length;
+  outcome.totalTooSlowCfg = tooSlow.length;
+
+  if (settings.verifyEnabled && publish.length > 0) {
+    const vlog = [`[${new Date().toISOString()}] VERIFY PHASE — ${publish.length} published node(s)`];
+    let verifyNode = null;
+    let verifySkipped = false;
+
+    if (verifyCandidates.length === 0) {
+      vlog.push(`  SKIP: VERIFY_PROXY not set or all candidates invalid`);
+      outcome.verifySkippedReason = (settings.verifyProxies && settings.verifyProxies.length > 0) ? 'invalid VERIFY_PROXY' : 'no VERIFY_PROXY';
+      verifySkipped = true;
+      if (!settings.quiet) console.error('verify enabled but VERIFY_PROXY not set — skipping, publishing as-is');
+    } else {
+      const vpf = await preflightProxies({
+        candidates: verifyCandidates, xray, settings, label: 'VERIFY PREFLIGHT',
+        latencyUrlsBase: LATENCY_URL_FALLBACKS,
+      });
+      vlog.push(...vpf.logLines.map(l => '  ' + l));
+      if (vpf.selected) {
+        verifyNode = vpf.selected.node;
+      } else {
+        vlog.push(`  SKIP: all verify proxies failed → publishing as-is`);
+        outcome.verifySkippedReason = 'all verify proxies failed';
+        verifySkipped = true;
+        if (!settings.quiet) console.error('all verify proxies failed — skipping verify, publishing as-is');
+      }
+    }
+
+    if (!verifySkipped && verifyNode) {
+      const vPassed = [];
+      const vFailed = [];
+      let vi = 0;
+      let verifyDone = 0;
+
+      async function vworker() {
+        while (true) {
+          const i = vi++;
+          if (i >= publish.length) return;
+          const p = publish[i];
+          verifyDone++;
+          let tunnel = null;
+          let ok = false;
+          let reason = '';
+          let lat = null;
+          let exit = null;
+          let vStderr = '';
+          try {
+            tunnel = await withTimeout(
+              Tunnel.open(p.node, xray, verifyNode),
+              settings.nodeTimeout,
+              () => new Error('verify open timeout'),
+              (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
+            );
+
+            for (const url of latencyUrls) {
+              lat = await tunnel.latencyMedian(url, 3, settings.latencyTimeout);
+              if (lat != null) break;
+            }
+            if (lat == null) throw new Error('verify: no latency');
+            if (settings.maxLatencyMs > 0 && lat > settings.maxLatencyMs) {
+              throw new Error(`verify: latency ${lat}ms > ${settings.maxLatencyMs}ms`);
+            }
+
+            exit = await withTimeout(tunnel.exitIp(), settings.exitTimeout, () => new Error('verify exit timeout'));
+            if (!exit || !exit.ip) throw new Error('verify: no exit ip');
+
+            ok = true;
+            vPassed.push(p);
+          } catch (e) {
+            reason = e.message || String(e);
+            vStderr = tunnel ? tunnel.getStderr() : '';
+            vFailed.push({ p, reason });
+          } finally {
+            if (tunnel) tunnel.close();
+          }
+
+          appendProbeLog(settings.outDir, {
+            cand: { node: p.node, source: p.source },
+            outcomeKind: ok ? 'verified' : 'dead',
+            outcomeReason: ok ? 'verify: ok' : `verify: ${reason}`,
+            latency: lat, exit, mbps: null,
+            openError: ok ? null : reason,
+            stderr: vStderr,
+          });
+
+          if (!settings.quiet && (verifyDone % 10 === 0 || verifyDone === publish.length)) {
+            console.error(`verify: ${verifyDone}/${publish.length} done (${vPassed.length} passed, ${vFailed.length} failed)`);
+          }
+
+          await sleep(500 + Math.random() * 2000);
+        }
+      }
+
+      await Promise.all(Array.from({ length: Math.max(1, settings.concurrency) }).map(() => vworker()));
+
+      vlog.push(`  verify result: ${vPassed.length} passed, ${vFailed.length} failed`);
+      outcome.verifyAttempted = publish.length;
+      outcome.verifyPassed = vPassed.length;
+      outcome.verifyFailed = vFailed.length;
+
+      for (const f of vFailed) {
+        dead.push({ cand: { node: f.p.node, source: f.p.source }, reason: `verify: ${f.reason}` });
+      }
+
+      publish.length = 0;
+      publish.push(...vPassed);
+
+      outcome.publishedTotal = publish.length;
+      outcome.totalDeadCfg = dead.length;
+
+      if (!settings.quiet) {
+        console.error(`verify: ${vPassed.length} passed of ${outcome.verifyAttempted}, ${vFailed.length} moved to dead`);
+      }
+    }
+
+    try {
+      fs.mkdirSync(settings.outDir, { recursive: true });
+      fs.appendFileSync(path.join(settings.outDir, 'probe.log'), vlog.join('\n') + '\n\n');
+    } catch {}
+  } else if (settings.verifyEnabled && publish.length === 0) {
+    outcome.verifySkippedReason = 'no published nodes to verify';
+  }
+
+  // ===== FINAL WRITE (один раз, после verify) =====
+  await writeOutputs(settings, outcome, publish.map(p => p.node), stats, { dead, blacklisted, tooSlow });
+  if (!settings.quiet) console.error(`  saved ${publish.length} published nodes to sub/ (default + variants)`);
 
   outcome.xrayNodes = publish.map(p => p.node);
 
@@ -688,9 +837,17 @@ export async function run(settings) {
       `blacklisted: ${blacklisted.length}`,
       `tooSlow: ${tooSlow.length}`,
       `auto-blacklist added this run: ${outcome.autoBlacklistAdded}`,
-      '',
-      'dead reasons:',
     ];
+
+    if (!settings.verifyEnabled) {
+      summary.push(`verify: disabled`);
+    } else if (outcome.verifyAttempted > 0) {
+      summary.push(`verify: ${outcome.verifyPassed}/${outcome.verifyAttempted} passed, ${outcome.verifyFailed} failed`);
+    } else if (outcome.verifySkippedReason) {
+      summary.push(`verify: skipped (${outcome.verifySkippedReason})`);
+    }
+
+    summary.push('', 'dead reasons:');
     for (const [r, c] of [...reasonCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20)) {
       summary.push(`  ${c}× ${r}`);
     }
@@ -720,6 +877,9 @@ export async function run(settings) {
     baselineMbps: outcome.baselineMbps,
     thresholdMbps: outcome.thresholdMbps,
     elapsedMs: outcome.elapsedMs,
+    verifyAttempted: outcome.verifyAttempted,
+    verifyPassed: outcome.verifyPassed,
+    verifyFailed: outcome.verifyFailed,
     _force: true,
   });
   return {
