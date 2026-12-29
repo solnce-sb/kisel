@@ -46,6 +46,10 @@ BLACKLIST:
   --auto-blacklist        enable auto-blacklist (override TOML [blacklist] auto)
   --no-auto-blacklist     disable auto-blacklist (override TOML [blacklist] auto)
 
+FAT (big subscriptions):
+  --fat                   enable fat subscriptions (override TOML [fat] enabled)
+  --no-fat                disable fat subscriptions (override TOML [fat] enabled)
+
 OUTPUT:
   --out DIR
   --dry-run
@@ -60,7 +64,8 @@ ENVIRONMENT:
   SOURCES_LIST            if set (non-empty), overrides --sources file
   UPSTREAM_PROXY          newline-separated list of upstream proxies (or single URL)
   VERIFY_PROXY            newline-separated list of verify proxies (or single URL)
-                          only used when verify is enabled
+  FAT_SOURCES_LIST        newline-separated list of FAT source lines (same format as SOURCES_LIST)
+                          only used when fat is enabled
 
 SOURCES FORMAT:
   Each line in sources.txt / SOURCES_LIST:
@@ -133,6 +138,8 @@ export function parse(argv) {
       }
       case '--auto-blacklist': s.autoBlacklistEnabled = true; break;
       case '--no-auto-blacklist': s.autoBlacklistEnabled = false; break;
+      case '--fat': s.fatEnabled = true; break;
+      case '--no-fat': s.fatEnabled = false; break;
       case '--out': s.outDir = value('--out'); break;
       case '--max-nodes': s.maxNodes = num(value('--max-nodes'), '--max-nodes'); break;
       case '--per-source': s.perSource = num(value('--per-source'), '--per-source'); break;
@@ -177,6 +184,10 @@ export function parse(argv) {
   if (!verifyProxiesFlagGiven && process.env.VERIFY_PROXY && process.env.VERIFY_PROXY.trim()) {
     const list = process.env.VERIFY_PROXY.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     if (list.length) s.verifyProxies = list;
+  }
+  // NEW: FAT_SOURCES_LIST
+  if (process.env.FAT_SOURCES_LIST && process.env.FAT_SOURCES_LIST.trim()) {
+    s.fatSourcesInline = process.env.FAT_SOURCES_LIST;
   }
 
   return { kind: 'run', settings: s };
