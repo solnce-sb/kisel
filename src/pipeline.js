@@ -212,7 +212,6 @@ export async function run(settings) {
     fs.writeFileSync(path.join(settings.outDir, 'probe.log'), `# Kisel probe log — run started ${new Date().toISOString()}\n\n`);
   } catch {}
 
-  // Парсинг upstream-кандидатов
   let upstreamCandidates = [];
   if (settings.upstreamProxies && settings.upstreamProxies.length) {
     for (let i = 0; i < settings.upstreamProxies.length; i++) {
@@ -384,10 +383,11 @@ export async function run(settings) {
     return { outcome, stats, files: collectFiles(settings), sourcesTotal: allSources.length, sourcesUsed: stats.filter(s => s.parsed > 0).length, duplicates, truncated };
   }
 
+  // Auto-blacklist загрузка — только если включено
   const blacklist = Blacklist.load(settings.blacklist);
   let mergedBlacklist = blacklist;
   const autoPath = path.join(settings.outDir, AUTO_BLACKLIST_FILE);
-  if (fs.existsSync(autoPath)) {
+  if (settings.autoBlacklistEnabled && fs.existsSync(autoPath)) {
     try {
       const autoB = Blacklist.load(autoPath);
       if (!autoB.isEmpty()) {
@@ -399,6 +399,8 @@ export async function run(settings) {
     } catch (e) {
       if (!settings.quiet) console.error(`auto-blacklist load failed: ${e.message}`);
     }
+  } else if (!settings.autoBlacklistEnabled && !settings.quiet) {
+    console.error('auto-blacklist: disabled ([blacklist] auto = false)');
   }
 
   const resolved = await resolveAll(candidates.map(c => c.node.address), 32);
@@ -619,7 +621,8 @@ export async function run(settings) {
             cand, outcomeKind, outcomeReason, latency, exit, mbps, openError, stderr,
           });
 
-          if (outcomeKind === 'dead' && stderr) {
+          // Auto-blacklist запись — только если включено
+          if (settings.autoBlacklistEnabled && outcomeKind === 'dead' && stderr) {
             const refusedIp = extractRefusedIp(stderr);
             if (refusedIp && appendAutoBlacklist(settings.outDir, refusedIp)) {
               outcome.autoBlacklistAdded++;
@@ -665,7 +668,6 @@ export async function run(settings) {
     }
   }
 
-  // ===== СТАТИСТИКА MAIN PROBE =====
   outcome.publishedTotal = publish.length;
   outcome.totalDeadCfg = dead.length;
   outcome.totalBlacklistedCfg = blacklisted.length;
@@ -675,7 +677,7 @@ export async function run(settings) {
   await writeOutputs(settings, outcome, publish.map(p => p.node), stats, { dead, blacklisted, tooSlow });
   if (!settings.quiet) console.error(`  saved ${publish.length} published nodes to sub/ (default + variants)`);
 
-  // ===== NEW: VERIFY PHASE (отдельная подписка hard_checked, main не трогаем) =====
+  // ===== VERIFY PHASE (отдельная подписка hard_checked) =====
   let verifiedNodes = [];
   let verifyRan = false;
 
@@ -792,7 +794,6 @@ export async function run(settings) {
     outcome.verifySkippedReason = 'no published nodes to verify';
   }
 
-  // ===== NEW: WRITE hard_checked (только если verify ran и что-то прошло) =====
   if (verifiedNodes.length > 0) {
     await writeHardChecked(settings, outcome, verifiedNodes.map(p => p.node));
     if (!settings.quiet) console.error(`  saved ${verifiedNodes.length} verified nodes to sub/hard_checked`);
@@ -837,7 +838,9 @@ export async function run(settings) {
       `dead: ${dead.length}`,
       `blacklisted: ${blacklisted.length}`,
       `tooSlow: ${tooSlow.length}`,
-      `auto-blacklist added this run: ${outcome.autoBlacklistAdded}`,
+      settings.autoBlacklistEnabled
+        ? `auto-blacklist: +${outcome.autoBlacklistAdded} new IP(s) this run`
+        : `auto-blacklist: disabled`,
     ];
 
     if (!settings.verifyEnabled) {
@@ -887,6 +890,7 @@ export async function run(settings) {
     verifyPassed: outcome.verifyPassed,
     verifyFailed: outcome.verifyFailed,
     hardChecked: verifiedNodes.length,
+    autoBlacklistEnabled: settings.autoBlacklistEnabled,
     _force: true,
   });
   return {
@@ -897,7 +901,6 @@ export async function run(settings) {
   };
 }
 
-// NEW: запись sub/hard_checked + вариантов с префиксом hard_checked
 async function writeHardChecked(settings, outcome, nodes) {
   if (!nodes || nodes.length === 0) return;
   const outDir = settings.outDir;
