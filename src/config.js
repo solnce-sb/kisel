@@ -19,6 +19,7 @@ export function intoSettings(raw) {
   const T = raw.thresholds || {};
   const I = raw.identity || {};
   const U = raw.upstream || {};
+  const V = raw.verify || {};
   if (L.max_nodes > 0) s.maxNodes = L.max_nodes;
   if (L.per_source) s.perSource = L.per_source;
   if (L.max_sources) s.maxSources = L.max_sources;
@@ -36,13 +37,19 @@ export function intoSettings(raw) {
   if (I.announce && I.announce.trim()) s.announce = I.announce.trim();
   if (I.sni_file && I.sni_file.trim()) s.sniFile = I.sni_file.trim();
 
-  // NEW: upstream — поддерживаются оба варианта TOML:
-  //   [upstream] proxy = "..."               (single)
-  //   [upstream] proxies = ["...", "..."]    (array)
   if (Array.isArray(U.proxies)) {
     s.upstreamProxies = U.proxies.map(x => String(x).trim()).filter(Boolean);
   } else if (U.proxy && String(U.proxy).trim()) {
     s.upstreamProxies = [String(U.proxy).trim()];
   }
+
+  // NEW: verify
+  if (typeof V.enabled === 'boolean') s.verifyEnabled = V.enabled;
+  if (Array.isArray(V.proxies)) {
+    s.verifyProxies = V.proxies.map(x => String(x).trim()).filter(Boolean);
+  } else if (V.proxy && String(V.proxy).trim()) {
+    s.verifyProxies = [String(V.proxy).trim()];
+  }
+
   return s;
 }
