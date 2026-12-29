@@ -20,6 +20,7 @@ export function intoSettings(raw) {
   const I = raw.identity || {};
   const U = raw.upstream || {};
   const V = raw.verify || {};
+  const B = raw.blacklist || {};
   if (L.max_nodes > 0) s.maxNodes = L.max_nodes;
   if (L.per_source) s.perSource = L.per_source;
   if (L.max_sources) s.maxSources = L.max_sources;
@@ -43,13 +44,15 @@ export function intoSettings(raw) {
     s.upstreamProxies = [String(U.proxy).trim()];
   }
 
-  // NEW: verify
   if (typeof V.enabled === 'boolean') s.verifyEnabled = V.enabled;
   if (Array.isArray(V.proxies)) {
     s.verifyProxies = V.proxies.map(x => String(x).trim()).filter(Boolean);
   } else if (V.proxy && String(V.proxy).trim()) {
     s.verifyProxies = [String(V.proxy).trim()];
   }
+
+  // NEW: blacklist.auto
+  if (typeof B.auto === 'boolean') s.autoBlacklistEnabled = B.auto;
 
   return s;
 }
