@@ -12,8 +12,9 @@ export class Settings {
     this.blacklist = 'blacklist.txt';
     this.sniFile = 'sni.txt';
     this.upstreamProxies = [];
-    this.verifyEnabled = false;             // NEW
-    this.verifyProxies = [];                // NEW
+    this.verifyEnabled = false;
+    this.verifyProxies = [];
+    this.autoBlacklistEnabled = true;       // NEW: [blacklist] auto = true/false
     this.outDir = 'sub';
     this.maxNodes = null;
     this.perSource = 0;
