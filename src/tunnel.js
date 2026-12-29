@@ -23,6 +23,8 @@ export function killAllTunnels() {
 
 const DEFAULT_VERSION = 'v26.11.9';
 const EXIT_URL = 'http://ip-api.com/json/?fields=status,message,query,countryCode,country,city,isp,proxy,hosting';
+// Ужат до одного URL: частично-рабочие кандидаты раньше съедали ~20с
+// на 3 fallback × 10с. api.ipify.org — самый стабильный из трёх.
 const EXIT_FALLBACKS = ['https://api.ipify.org'];
 const CF_TRACE_URL = 'https://1.1.1.1/cdn-cgi/trace';
 const COUNTRY_IS_URL = 'https://api.country.is';
@@ -188,10 +190,11 @@ export class Tunnel {
     this.child = child;
     this.socks = socks;
     this.dir = dir;
-    this.stderrBuf = stderrBuf;
+    this.stderrBuf = stderrBuf;   // {data: string}
     this._closed = false;
   }
 
+  // Доступ к накопленному stderr от xray (используется pipeline.appendProbeLog).
   getStderr() {
     return this.stderrBuf ? this.stderrBuf.data : '';
   }
@@ -203,6 +206,10 @@ export class Tunnel {
     const configPath = path.join(dir, 'config.json');
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
 
+    // Захват stderr/stdout Xray в буфер (cap 64 KB).
+    // Дамп полного config удалён — он был ~2 KB на каждый кандидат (× 359 = ~700 KB).
+    // Заголовок блока в probe.log уже показывает protocol/address/security/sni/kind,
+    // а routing/dialerProxy-конфиг теперь стабильный и не требует лога.
     const stderrBuf = { data: '' };
     const MAX = 65536;
 
@@ -224,6 +231,7 @@ export class Tunnel {
     try {
       await waitForListener(child, socksPort);
     } catch (e) {
+      // Приложить stderr и exit code к ошибке — чтобы pipeline мог залогировать.
       e.xrayStderr = stderrBuf.data;
       e.xrayExitCode = child.exitCode;
       try { child.kill('SIGKILL'); } catch {}
@@ -237,8 +245,7 @@ export class Tunnel {
     return await exitIpViaSocks(this.socks, timeoutMs);
   }
 
-  // NEW: raw latency — возвращает {ok, ms, timedOut, error?}
-  async latencyRaw(url, bytes = 1_000_000, timeoutMs = 8_000) {
+  async latency(url, bytes = 1_000_000, timeoutMs = 8_000) {
     const secs = Math.max(2, Math.floor(timeoutMs / 1000));
     const started = Date.now();
     try {
@@ -249,37 +256,22 @@ export class Tunnel {
         '-A', 'v2keylib/0.1',
         url,
       ], { timeout: (secs + 2) * 1000 });
-      return { ok: true, ms: Date.now() - started, timedOut: false };
-    } catch (e) {
-      const elapsed = Date.now() - started;
-      // curl exit 28 = timeout; node execFile timeout — elapsed ~ close to secs
-      const isTimeout = (e.code === 28) || (elapsed >= secs * 1000 - 500);
-      return { ok: false, ms: elapsed, timedOut: isTimeout, error: e.message || String(e) };
-    }
+      return Date.now() - started;
+    } catch (e) { return null; }
   }
 
-  async latency(url, bytes = 1_000_000, timeoutMs = 8_000) {
-    const r = await this.latencyRaw(url, bytes, timeoutMs);
-    return r.ok ? r.ms : null;
-  }
-
-  // NEW: возврат {ok, ms?, timedOut}. Fast-fail на первом провале.
   async latencyMedian(url, tries = 3, timeoutMs = 8_000) {
     const quick = Math.min(timeoutMs, 5000);
     const times = [];
-    let anyTimedOut = false;
     for (let i = 0; i < tries; i++) {
-      const r = await this.latencyRaw(url, 1_000_000, i === 0 ? quick : timeoutMs);
-      if (r.ok) times.push(r.ms);
-      else {
-        if (r.timedOut) anyTimedOut = true;
-        if (i === 0) return { ok: false, timedOut: anyTimedOut };
-      }
+      const t = await this.latency(url, 1_000_000, i === 0 ? quick : timeoutMs);
+      if (t != null) times.push(t);
+      else if (i === 0) return null;
       if (i < tries - 1) await new Promise(r => setTimeout(r, 200));
     }
-    if (times.length < 2) return { ok: false, timedOut: anyTimedOut };
+    if (times.length < 2) return null;
     times.sort((a, b) => a - b);
-    return { ok: true, ms: times[Math.floor(times.length / 2)], timedOut: false };
+    return times[Math.floor(times.length / 2)];
   }
 
   async speed(urls, targetBytes = 8_000_000, timeoutMs = 20_000) {
@@ -405,6 +397,8 @@ export async function exitIpViaSocks(socksAddr, timeoutMs = 10_000) {
     }
   };
 
+  // Урезано с 10с до 5с per-URL: частично-рабочие кандидаты раньше
+  // вешали весь pipeline на 50с (5 URL × 10с). Теперь максимум ~25с.
   const secs = Math.max(3, Math.min(5, Math.floor(timeoutMs / 1000)));
   let ip = null;
   let country = null;

@@ -76,16 +76,11 @@ export class Outcome {
     this.autoBlacklistAdded = 0;
     this.upstreamFailed = false;
     this.upstreamError = null;
+    // NEW: verify stats
     this.verifyAttempted = 0;
     this.verifyPassed = 0;
     this.verifyFailed = 0;
     this.verifySkippedReason = null;
-    // NEW: fat
-    this.fatSourceCount = 0;
-    this.fatCandidateCount = 0;
-    this.normalCandidateCount = 0;
-    this.fatSkippedByTimeout = 0;
-    this.autoTimeoutAdded = 0;
   }
   totalXrayCfg() { return this.xrayNodes.length; }
 }

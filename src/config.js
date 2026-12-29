@@ -21,7 +21,6 @@ export function intoSettings(raw) {
   const U = raw.upstream || {};
   const V = raw.verify || {};
   const B = raw.blacklist || {};
-  const F = raw.fat || {};
   if (L.max_nodes > 0) s.maxNodes = L.max_nodes;
   if (L.per_source) s.perSource = L.per_source;
   if (L.max_sources) s.maxSources = L.max_sources;
@@ -52,10 +51,8 @@ export function intoSettings(raw) {
     s.verifyProxies = [String(V.proxy).trim()];
   }
 
+  // NEW: blacklist.auto
   if (typeof B.auto === 'boolean') s.autoBlacklistEnabled = B.auto;
-
-  // NEW: [fat] enabled
-  if (typeof F.enabled === 'boolean') s.fatEnabled = F.enabled;
 
   return s;
 }
