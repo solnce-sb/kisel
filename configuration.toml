@@ -1,3 +1,4 @@
+# FIX: concurrency 8 → 1. Для запуска локально (./start.sh).
 [limits]
 max_nodes = 0
 per_source = 0
@@ -20,5 +21,14 @@ name = "Kisel"
 announce = "Kisel - verified through Xray"
 sni_file = "sni.txt"
 
+# Прокси-цепочка НЕ хранится в этом файле — репозиторий публичный.
+# В GitHub Actions — через Repository Secret UPSTREAM_PROXY (см. parser.yml).
 [upstream]
 proxy = ""
+
+# NEW: доп. проверка published нод через второй прокси (секрет VERIFY_PROXY).
+# enabled = true + VERIFY_PROXY задан → после основного probe все published
+# перепроверяются через verify-прокси. Провалившиеся → dead.
+# Если verify-прокси недоступен/не задан → публикуем как есть.
+[verify]
+enabled = false
