@@ -25,6 +25,7 @@ const LATENCY_URL_FALLBACKS = [
 
 const PROGRESS_FILE = 'progress.json';
 const AUTO_BLACKLIST_FILE = 'blacklist_auto.txt';
+const AUTO_TIMEOUT_FILE = 'auto_timeout.txt';   // NEW
 let _lastProgressWrite = 0;
 
 let effectiveLatencyUrls = null;
@@ -87,6 +88,37 @@ function appendAutoBlacklist(outDir, ip) {
   } catch { return false; }
 }
 
+// NEW: auto-timeout запись (только для fat)
+function appendAutoTimeout(outDir, ip) {
+  if (!ip) return false;
+  try {
+    fs.mkdirSync(outDir, { recursive: true });
+    const p = path.join(outDir, AUTO_TIMEOUT_FILE);
+    let existing = '';
+    try { existing = fs.readFileSync(p, 'utf8'); } catch {}
+    const entries = existing.split('\n').map(l => l.trim()).filter(Boolean);
+    if (entries.includes(ip)) return false;
+    const add = (existing.endsWith('\n') || !existing ? '' : '\n') + ip + '\n';
+    fs.appendFileSync(p, add);
+    return true;
+  } catch { return false; }
+}
+
+// NEW: загрузка auto_timeout в Set
+function loadAutoTimeout(outDir) {
+  const set = new Set();
+  try {
+    const p = path.join(outDir, AUTO_TIMEOUT_FILE);
+    if (!fs.existsSync(p)) return set;
+    const text = fs.readFileSync(p, 'utf8');
+    for (const line of text.split('\n')) {
+      const t = line.trim();
+      if (t && !t.startsWith('#')) set.add(t);
+    }
+  } catch {}
+  return set;
+}
+
 function filterStderr(raw) {
   if (!raw) return { errors: [], tcpAccepted: 0, total: 0 };
   const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
@@ -111,7 +143,8 @@ function appendProbeLog(outDir, info) {
     const n = cand.node;
     const lines = [];
     const srcLabel = /^https?:\/\//.test(cand.source) ? redactUrl(cand.source) : cand.source;
-    lines.push(`[${new Date().toISOString()}] ${n.protocol}://${n.address}:${n.port} sec=${n.security} sni=${n.sni || n.effectiveSni() || '-'} flow=${n.flow || '-'} kind=${n.transport?.kind || '-'} src=${srcLabel}`);
+    const fatTag = cand.isFat ? ' [FAT]' : '';
+    lines.push(`[${new Date().toISOString()}] ${n.protocol}://${n.address}:${n.port} sec=${n.security} sni=${n.sni || n.effectiveSni() || '-'} flow=${n.flow || '-'} kind=${n.transport?.kind || '-'} src=${srcLabel}${fatTag}`);
     lines.push(`  outcome: ${outcomeKind}${outcomeReason ? ' — ' + outcomeReason : ''}`);
     if (latency != null) lines.push(`  latency: ${latency}ms`);
     if (exit) lines.push(`  exit: ${exit.ip}${exit.country ? ' (' + exit.country + ')' : ''}`);
@@ -200,6 +233,13 @@ async function preflightProxies({ candidates, xray, settings, label, latencyUrls
   return { selected, logLines, lastError };
 }
 
+function interleaveGroups(groups) {
+  const out = [];
+  const maxLen = groups.reduce((m, g) => Math.max(m, g.length), 0);
+  for (let i = 0; i < maxLen; i++) for (const g of groups) if (i < g.length) out.push(g[i]);
+  return out;
+}
+
 export async function run(settings) {
   const outcome = new Outcome();
   outcome.startedAt = Date.now();
@@ -262,25 +302,45 @@ export async function run(settings) {
     _force: true,
   });
 
-  let sources = [];
+  // ===== NEW: fat sources =====
+  let fatSources = [];
+  if (settings.fatEnabled && settings.fatSourcesInline) {
+    try {
+      fatSources = parseSources(settings.fatSourcesInline, 'FAT_SOURCES_LIST');
+      if (!settings.quiet) console.error(`fat sources: ${fatSources.length} loaded from FAT_SOURCES_LIST env`);
+    } catch (e) {
+      if (!settings.quiet) console.error(`fat sources (FAT_SOURCES_LIST): ${e.message}`);
+    }
+  } else if (settings.fatEnabled && !settings.fatSourcesInline) {
+    if (!settings.quiet) console.error('fat: enabled but FAT_SOURCES_LIST not set — skipping fat');
+  } else if (!settings.fatEnabled) {
+    if (!settings.quiet) console.error('fat: disabled ([fat] enabled = false)');
+  }
+  outcome.fatSourceCount = fatSources.length;
+
+  // ===== normal sources =====
+  let normalSources = [];
   if (settings.sourcesInline) {
     try {
-      sources = parseSources(settings.sourcesInline, 'SOURCES_LIST');
-      if (!settings.quiet) console.error(`sources: ${sources.length} loaded from SOURCES_LIST env (secret)`);
+      normalSources = parseSources(settings.sourcesInline, 'SOURCES_LIST');
+      if (!settings.quiet) console.error(`sources: ${normalSources.length} loaded from SOURCES_LIST env (secret)`);
     } catch (e) { if (!settings.quiet) console.error(`sources (SOURCES_LIST): ${e.message}`); }
   } else {
-    try { sources = loadSources(settings.sources); }
+    try { normalSources = loadSources(settings.sources); }
     catch (e) { if (!settings.quiet) console.error(`sources: ${e.message}`); }
   }
-  if (settings.maxSources > 0) sources = sources.slice(0, settings.maxSources);
+  if (settings.maxSources > 0) normalSources = normalSources.slice(0, settings.maxSources);
+
+  // Combine + fetch (fat first, then normal)
+  const allSourcesCombined = [...fatSources, ...normalSources];
   writeProgress(settings.outDir, {
     status: 'running', phase: 'fetching',
-    sourcesTotal: sources.length, sourcesDone: 0,
+    sourcesTotal: allSourcesCombined.length, sourcesDone: 0,
     probed: 0, probedTotal: 0,
     published: 0, dead: 0, blacklisted: 0, tooSlow: 0,
     _force: true,
   });
-  if (sources.length === 0 && !settings.dryRun) {
+  if (allSourcesCombined.length === 0 && !settings.dryRun) {
     if (!settings.quiet) console.error('no sources configured — keeping previous sub/default untouched');
     return { outcome, stats: [], files: collectFiles(settings), sourcesTotal: 0, sourcesUsed: 0, duplicates: 0, truncated: 0 };
   }
@@ -288,7 +348,6 @@ export async function run(settings) {
   const fetchOpts = new FetchOptions();
   const fetchConcurrency = settings.fetchConcurrency || 8;
   const stats = [];
-  const groups = [];
 
   const fetchOne = async (src) => fetchSourceWithRetry(src, fetchOpts, settings);
 
@@ -302,14 +361,14 @@ export async function run(settings) {
     if (nodes.length) tgResults.push({ entry: { name: `tg:${ch}`, url: `t.me/${ch}` }, nodes, rawLinks: r.links.length, error: null, tookMs: 0 });
   }
 
-  const allSources = [...sources, ...tgResults.map(r => r.entry)];
+  const allSources = [...allSourcesCombined, ...tgResults.map(r => r.entry)];
   const sourceResults = [];
   let idx = 0;
   await Promise.all(Array.from({ length: fetchConcurrency }).map(async () => {
     while (true) {
       const i = idx++;
-      if (i >= sources.length) return;
-      sourceResults[i] = await fetchOne(sources[i]);
+      if (i >= allSourcesCombined.length) return;
+      sourceResults[i] = await fetchOne(allSourcesCombined[i]);
     }
   }));
 
@@ -319,63 +378,94 @@ export async function run(settings) {
     const fetchLogLines = ['=== SOURCE FETCH ==='];
     fetchLogLines.push(`started: ${new Date(started).toISOString()}`);
     fetchLogLines.push(`done at: ${new Date().toISOString()} (elapsed ${Date.now() - started}ms)`);
-    for (const r of sourceResults) {
-      fetchLogLines.push(`  ${r.entry.name}\t${redactUrl(r.entry.url)}\tlimit=${r.entry.limit || 0}\traw=${r.rawLinks}\tparsed=${r.nodes.length}\ttook=${r.tookMs}ms\t${r.error ? 'ERROR: ' + r.error : 'ok'}`);
+    for (let k = 0; k < sourceResults.length; k++) {
+      const r = sourceResults[k];
+      const isFat = k < fatSources.length;
+      fetchLogLines.push(`  ${isFat ? '[FAT] ' : ''}${r.entry.name}\t${redactUrl(r.entry.url)}\tlimit=${r.entry.limit || 0}\traw=${r.rawLinks}\tparsed=${r.nodes.length}\ttook=${r.tookMs}ms\t${r.error ? 'ERROR: ' + r.error : 'ok'}`);
     }
     fetchLogLines.push('');
     fs.appendFileSync(path.join(settings.outDir, 'probe.log'), fetchLogLines.join('\n') + '\n');
   } catch {}
 
   let totalCfg = 0, totalParsedCfg = 0;
-  for (const r of sourceResults) {
+  const fatGroups = [];
+  const normalGroups = [];
+  for (let k = 0; k < sourceResults.length; k++) {
+    const r = sourceResults[k];
+    const isFat = k < fatSources.length;
     totalCfg += r.rawLinks;
     totalParsedCfg += r.nodes.length;
-    const stat = { name: r.entry.name, url: r.entry.url, limit: r.entry.limit || 0, rawLinks: r.rawLinks, parsed: r.nodes.length, unique: 0, alive: 0, passed: 0, error: r.error, fetchMs: r.tookMs };
+    const stat = { name: r.entry.name, url: r.entry.url, limit: r.entry.limit || 0, isFat, rawLinks: r.rawLinks, parsed: r.nodes.length, unique: 0, alive: 0, passed: 0, error: r.error, fetchMs: r.tookMs };
     stats.push(stat);
 
     const limits = [];
     if (r.entry.limit > 0) limits.push(r.entry.limit);
-    if (settings.perSource > 0) limits.push(settings.perSource);
+    if (!isFat && settings.perSource > 0) limits.push(settings.perSource);
     const perSource = limits.length ? Math.min(r.nodes.length, ...limits) : r.nodes.length;
 
-    groups.push(r.nodes.slice(0, perSource).map(n => ({ node: n, source: r.entry.name })));
+    const group = r.nodes.slice(0, perSource).map(n => ({ node: n, source: r.entry.name, isFat }));
+    if (isFat) fatGroups.push(group);
+    else normalGroups.push(group);
   }
   outcome.totalCfg = totalCfg;
   outcome.totalParsedCfg = totalParsedCfg;
 
-  const interleaved = [];
-  const maxLen = groups.reduce((m, g) => Math.max(m, g.length), 0);
-  for (let i = 0; i < maxLen; i++) for (const g of groups) if (i < g.length) interleaved.push(g[i]);
-
-  const seen = new Set();
-  let candidates = [];
-  let duplicates = 0;
-  for (const c of interleaved) {
+  // Dedup fat first, then normal (dedup normal sees fat keys — no duplicates across)
+  const seenFat = new Set();
+  const fatCandidates = [];
+  let fatDuplicates = 0;
+  for (const c of interleaveGroups(fatGroups)) {
     const k = c.node.strictKey();
-    if (seen.has(k)) duplicates++;
-    else { seen.add(k); candidates.push(c); }
+    if (seenFat.has(k)) fatDuplicates++;
+    else { seenFat.add(k); fatCandidates.push(c); }
   }
+  const seen = new Set(seenFat);
+  const normalCandidates = [];
+  let normalDuplicates = 0;
+  for (const c of interleaveGroups(normalGroups)) {
+    const k = c.node.strictKey();
+    if (seen.has(k)) normalDuplicates++;
+    else { seen.add(k); normalCandidates.push(c); }
+  }
+
+  outcome.fatCandidateCount = fatCandidates.length;
+  outcome.normalCandidateCount = normalCandidates.length;
+
+  const duplicates = fatDuplicates + normalDuplicates;
+  const candidates = [...fatCandidates, ...normalCandidates];
   let truncated = 0;
   outcome.totalMergedCfg = candidates.length;
 
-  let chunks = [];
-  if (settings.maxNodes != null && settings.maxNodes > 0) {
-    for (let i = 0; i < candidates.length; i += settings.maxNodes) {
-      chunks.push(candidates.slice(i, i + settings.maxNodes));
+  // Chunks: fat chunks first, then normal chunks (each tagged by isFat already in candidate)
+  const allChunks = [];
+  if (fatCandidates.length > 0) {
+    if (settings.maxNodes != null && settings.maxNodes > 0) {
+      for (let i = 0; i < fatCandidates.length; i += settings.maxNodes) {
+        allChunks.push(fatCandidates.slice(i, i + settings.maxNodes));
+      }
+    } else {
+      allChunks.push(fatCandidates);
     }
-  } else {
-    chunks = [candidates];
+  }
+  if (normalCandidates.length > 0) {
+    if (settings.maxNodes != null && settings.maxNodes > 0) {
+      for (let i = 0; i < normalCandidates.length; i += settings.maxNodes) {
+        allChunks.push(normalCandidates.slice(i, i + settings.maxNodes));
+      }
+    } else {
+      allChunks.push(normalCandidates);
+    }
   }
 
   if (settings.dryRun) {
-    if (!settings.quiet) console.error(`dry-run: ${candidates.length} candidates after dedup (${duplicates} dropped, in ${chunks.length} chunks)`);
+    if (!settings.quiet) console.error(`dry-run: ${candidates.length} candidates after dedup (fat ${fatCandidates.length}, normal ${normalCandidates.length}; ${duplicates} dropped, in ${allChunks.length} chunks)`);
     writeProgress(settings.outDir, {
       status: 'done', phase: 'dry-run',
       sourcesTotal: allSources.length,
       sourcesDone: stats.filter(s => s.parsed > 0).length,
       totalParsedCfg: outcome.totalParsedCfg,
       candidates: candidates.length,
-      chunksTotal: chunks.length,
+      chunksTotal: allChunks.length,
       probed: 0, probedTotal: candidates.length,
       published: 0, dead: 0, blacklisted: 0, tooSlow: 0,
       _force: true,
@@ -383,7 +473,6 @@ export async function run(settings) {
     return { outcome, stats, files: collectFiles(settings), sourcesTotal: allSources.length, sourcesUsed: stats.filter(s => s.parsed > 0).length, duplicates, truncated };
   }
 
-  // Auto-blacklist загрузка — только если включено
   const blacklist = Blacklist.load(settings.blacklist);
   let mergedBlacklist = blacklist;
   const autoPath = path.join(settings.outDir, AUTO_BLACKLIST_FILE);
@@ -401,6 +490,15 @@ export async function run(settings) {
     }
   } else if (!settings.autoBlacklistEnabled && !settings.quiet) {
     console.error('auto-blacklist: disabled ([blacklist] auto = false)');
+  }
+
+  // NEW: auto_timeout — только для fat
+  let autoTimeoutSet = new Set();
+  if (settings.fatEnabled && fatCandidates.length > 0) {
+    autoTimeoutSet = loadAutoTimeout(settings.outDir);
+    if (autoTimeoutSet.size > 0 && !settings.quiet) {
+      console.error(`auto-timeout: ${autoTimeoutSet.size} IP(s) loaded — will be skipped for fat sources only`);
+    }
   }
 
   const resolved = await resolveAll(candidates.map(c => c.node.address), 32);
@@ -472,7 +570,7 @@ export async function run(settings) {
 
   const concurrency = Math.max(1, settings.concurrency);
   let probedDone = 0;
-  const probedTotal = chunks.reduce((a, c) => a + c.length, 0);
+  const probedTotal = allChunks.reduce((a, c) => a + c.length, 0);
 
   const latencyUrls = effectiveLatencyUrls || [...new Set([settings.latencyUrl, ...LATENCY_URL_FALLBACKS].filter(Boolean))];
 
@@ -482,7 +580,7 @@ export async function run(settings) {
     sourcesDone: stats.filter(s => s.parsed > 0).length,
     totalParsedCfg: outcome.totalParsedCfg,
     candidates: candidates.length,
-    chunksTotal: chunks.length,
+    chunksTotal: allChunks.length,
     chunkCurrent: 0,
     probed: 0, probedTotal: probedTotal,
     published: 0, dead: 0, blacklisted: 0, tooSlow: 0,
@@ -492,11 +590,12 @@ export async function run(settings) {
     _force: true,
   });
 
-  // ===== MAIN PROBE LOOP =====
-  for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
-    const chunk = chunks[chunkIndex];
-    if (!settings.quiet && chunks.length > 1) {
-      console.error(`\n--- chunk ${chunkIndex + 1}/${chunks.length} (${chunk.length} nodes) ---`);
+  // ===== PROBE LOOP (fat chunks first, then normal) =====
+  for (let chunkIndex = 0; chunkIndex < allChunks.length; chunkIndex++) {
+    const chunk = allChunks[chunkIndex];
+    const chunkIsFat = chunk[0]?.isFat === true;
+    if (!settings.quiet && allChunks.length > 1) {
+      console.error(`\n--- chunk ${chunkIndex + 1}/${allChunks.length} (${chunk.length} nodes${chunkIsFat ? ', FAT' : ''}) ---`);
     }
 
     let ci = 0;
@@ -512,7 +611,7 @@ export async function run(settings) {
           sourcesDone: stats.filter(s => s.parsed > 0).length,
           totalParsedCfg: outcome.totalParsedCfg,
           candidates: candidates.length,
-          chunksTotal: chunks.length,
+          chunksTotal: allChunks.length,
           chunkCurrent: chunkIndex + 1,
           probed: probedDone, probedTotal: probedTotal,
           published: publish.length, dead: dead.length,
@@ -524,6 +623,18 @@ export async function run(settings) {
         if (!settings.quiet && (probedDone % 10 === 0 || probedDone === probedTotal)) {
           console.error('progress: ' + probedDone + '/' + probedTotal + ' started; published ' + publish.length + ', dead ' + dead.length + ', blacklisted ' + blacklisted.length + ', tooSlow ' + tooSlow.length);
         }
+
+        // NEW: fat + auto_timeout skip
+        if (cand.isFat && autoTimeoutSet.size > 0 && autoTimeoutSet.has(cand.node.address)) {
+          outcome.fatSkippedByTimeout++;
+          appendProbeLog(settings.outDir, {
+            cand,
+            outcomeKind: 'dead',
+            outcomeReason: 'auto-timeout (skipped)',
+          });
+          continue;
+        }
+
         const bl = entryHit(cand, mergedBlacklist, resolved);
         if (bl) {
           blacklisted.push({ cand, hit: bl });
@@ -542,6 +653,7 @@ export async function run(settings) {
         let outcomeReason = '';
         let openError = null;
         let startupStderr = '';
+        let timedOut = false;   // NEW
         try {
           tunnel = await withTimeout(
             Tunnel.open(cand.node, xray, upstreamNode),
@@ -550,16 +662,19 @@ export async function run(settings) {
             (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
           );
 
-          latency = null;
+          // NEW: latencyMedian теперь возвращает {ok, ms, timedOut}
+          let lr = null;
           for (const url of latencyUrls) {
-            latency = await tunnel.latencyMedian(url, 3, settings.latencyTimeout);
-            if (latency != null) break;
+            lr = await tunnel.latencyMedian(url, 3, settings.latencyTimeout);
+            if (lr.ok) break;
           }
-          if (latency == null) {
-            outcomeReason = 'no latency (all URLs failed)';
-            dead.push({ cand, reason: outcomeReason });
+          if (!lr || !lr.ok) {
+            timedOut = lr?.timedOut ?? false;
+            outcomeReason = timedOut ? 'no latency (timeout)' : 'no latency (all URLs failed)';
+            dead.push({ cand, reason: outcomeReason, timedOut });
             continue;
           }
+          latency = lr.ms;
           if (settings.maxLatencyMs > 0 && latency > settings.maxLatencyMs) {
             outcomeReason = `latency ${latency}ms > ${settings.maxLatencyMs}ms`;
             dead.push({ cand, reason: outcomeReason });
@@ -621,27 +736,35 @@ export async function run(settings) {
             cand, outcomeKind, outcomeReason, latency, exit, mbps, openError, stderr,
           });
 
-          // Auto-blacklist запись — только если включено
-          if (settings.autoBlacklistEnabled && outcomeKind === 'dead' && stderr) {
-            const refusedIp = extractRefusedIp(stderr);
-            if (refusedIp && appendAutoBlacklist(settings.outDir, refusedIp)) {
-              outcome.autoBlacklistAdded++;
-            }
-            if (detectRealityCertError(stderr) && cand.node.security === 'reality') {
-              const addr = cand.node.address;
-              if (/^\d+\.\d+\.\d+\.\d+$/.test(addr)) {
-                if (appendAutoBlacklist(settings.outDir, addr)) {
-                  outcome.autoBlacklistAdded++;
-                }
-              } else {
-                const ips = resolved.get(addr) || [];
-                for (const ip of ips) {
-                  if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
-                    if (appendAutoBlacklist(settings.outDir, ip)) {
-                      outcome.autoBlacklistAdded++;
+          if (outcomeKind === 'dead') {
+            // auto-blacklist — как раньше (для всех)
+            if (settings.autoBlacklistEnabled && stderr) {
+              const refusedIp = extractRefusedIp(stderr);
+              if (refusedIp && appendAutoBlacklist(settings.outDir, refusedIp)) {
+                outcome.autoBlacklistAdded++;
+              }
+              if (detectRealityCertError(stderr) && cand.node.security === 'reality') {
+                const addr = cand.node.address;
+                if (/^\d+\.\d+\.\d+\.\d+$/.test(addr)) {
+                  if (appendAutoBlacklist(settings.outDir, addr)) {
+                    outcome.autoBlacklistAdded++;
+                  }
+                } else {
+                  const ips = resolved.get(addr) || [];
+                  for (const ip of ips) {
+                    if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
+                      if (appendAutoBlacklist(settings.outDir, ip)) {
+                        outcome.autoBlacklistAdded++;
+                      }
                     }
                   }
                 }
+              }
+            }
+            // NEW: auto-timeout — ТОЛЬКО для fat + timedOut
+            if (cand.isFat && timedOut && cand.node.address) {
+              if (appendAutoTimeout(settings.outDir, cand.node.address)) {
+                outcome.autoTimeoutAdded++;
               }
             }
           }
@@ -673,11 +796,10 @@ export async function run(settings) {
   outcome.totalBlacklistedCfg = blacklisted.length;
   outcome.totalTooSlowCfg = tooSlow.length;
 
-  // ===== WRITE MAIN SUBSCRIPTION (все publish, БЕЗ фильтрации verify) =====
   await writeOutputs(settings, outcome, publish.map(p => p.node), stats, { dead, blacklisted, tooSlow });
   if (!settings.quiet) console.error(`  saved ${publish.length} published nodes to sub/ (default + variants)`);
 
-  // ===== VERIFY PHASE (отдельная подписка hard_checked) =====
+  // ===== VERIFY PHASE =====
   let verifiedNodes = [];
   let verifyRan = false;
 
@@ -734,11 +856,13 @@ export async function run(settings) {
               (late) => { try { late && typeof late.close === 'function' && late.close(); } catch {} }
             );
 
+            let lr = null;
             for (const url of latencyUrls) {
-              lat = await tunnel.latencyMedian(url, 3, settings.latencyTimeout);
-              if (lat != null) break;
+              lr = await tunnel.latencyMedian(url, 3, settings.latencyTimeout);
+              if (lr.ok) break;
             }
-            if (lat == null) throw new Error('verify: no latency');
+            if (!lr || !lr.ok) throw new Error('verify: no latency');
+            lat = lr.ms;
             if (settings.maxLatencyMs > 0 && lat > settings.maxLatencyMs) {
               throw new Error(`verify: latency ${lat}ms > ${settings.maxLatencyMs}ms`);
             }
@@ -757,7 +881,7 @@ export async function run(settings) {
           }
 
           appendProbeLog(settings.outDir, {
-            cand: { node: p.node, source: p.source },
+            cand: { node: p.node, source: p.source, isFat: p.node?.extra?.fat || false },
             outcomeKind: ok ? 'verified' : 'dead',
             outcomeReason: ok ? 'verify: ok' : `verify: ${reason}`,
             latency: lat, exit, mbps: null,
@@ -831,6 +955,8 @@ export async function run(settings) {
       '=== SUMMARY ===',
       `elapsed: ${Date.now() - started}ms`,
       `sources from: ${sourcesStatus}`,
+      `fat: ${outcome.fatSourceCount} source(s), ${outcome.fatCandidateCount} candidate(s), ${outcome.fatSkippedByTimeout} skipped by auto-timeout, +${outcome.autoTimeoutAdded} new to auto-timeout`,
+      `normal: ${outcome.normalCandidateCount} candidate(s)`,
       `upstream: ${upstreamStatus}`,
       `latency order: ${latencyOrder}`,
       `total probed: ${probedDone}`,
@@ -875,8 +1001,8 @@ export async function run(settings) {
     sourcesDone: stats.filter(s => s.parsed > 0).length,
     totalParsedCfg: outcome.totalParsedCfg,
     candidates: candidates.length,
-    chunksTotal: chunks.length,
-    chunkCurrent: chunks.length,
+    chunksTotal: allChunks.length,
+    chunkCurrent: allChunks.length,
     probed: probedDone, probedTotal: probedTotal,
     published: outcome.publishedTotal,
     dead: outcome.totalDeadCfg,
@@ -891,6 +1017,12 @@ export async function run(settings) {
     verifyFailed: outcome.verifyFailed,
     hardChecked: verifiedNodes.length,
     autoBlacklistEnabled: settings.autoBlacklistEnabled,
+    fatEnabled: settings.fatEnabled,
+    fatSourceCount: outcome.fatSourceCount,
+    fatCandidateCount: outcome.fatCandidateCount,
+    normalCandidateCount: outcome.normalCandidateCount,
+    fatSkippedByTimeout: outcome.fatSkippedByTimeout,
+    autoTimeoutAdded: outcome.autoTimeoutAdded,
     _force: true,
   });
   return {
@@ -1061,7 +1193,7 @@ function writeDeadAndReport(outDir, stats, extra) {
   const reportLines = [`# sources: ${stats.length}`];
   for (const s of stats) {
     const err = (s.error || '').replace(/https?:\/\/[^\s]+/g, '[url]');
-    reportLines.push(`${s.name}\t${redactUrl(s.url)}\tlimit=${s.limit || 0}\traw=${s.rawLinks}\tparsed=${s.parsed}\tunique=${s.unique}\tpassed=${s.passed}\terror=${err}`);
+    reportLines.push(`${s.name}\t${redactUrl(s.url)}\t${s.isFat ? 'FAT' : 'normal'}\tlimit=${s.limit || 0}\traw=${s.rawLinks}\tparsed=${s.parsed}\tunique=${s.unique}\tpassed=${s.passed}\terror=${err}`);
   }
   writeText(path.join(outDir, 'source_report.txt'), reportLines.join('\n'));
 }
@@ -1078,6 +1210,7 @@ function collectFiles(settings) {
     report: path.join(settings.outDir, 'source_report.txt'),
     probe: path.join(settings.outDir, 'probe.log'),
     autoBlacklist: path.join(settings.outDir, AUTO_BLACKLIST_FILE),
+    autoTimeout: path.join(settings.outDir, AUTO_TIMEOUT_FILE),   // NEW
     hardChecked: path.join(settings.outDir, 'hard_checked'),
   };
 }
