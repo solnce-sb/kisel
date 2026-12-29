@@ -8,8 +8,6 @@ speed_concurrency = 1
 fetch_concurrency = 8
 retry_dead = 0
 
-# FIX: max_latency_ms 1000 → 2500 (меньше ложных "мёртвых" при медиане).
-# FIX: таймауты 20 → 30 секунд.
 [thresholds]
 max_latency_ms = 2500
 speed_mbps = 15.0
@@ -23,23 +21,19 @@ name = "Kisel"
 announce = "Kisel - verified through Xray"
 sni_file = "sni.txt"
 
-# Прокси-цепочка НЕ хранится в этом файле — репозиторий публичный.
-# В GitHub Actions — через Repository Secret UPSTREAM_PROXY (см. parser.yml).
 [upstream]
 proxy = ""
 
-# Доп. проверка published нод через второй прокси (секрет VERIFY_PROXY).
-# enabled = true + VERIFY_PROXY задан → после основного probe все published
-# перепроверяются через verify-прокси. Результат — отдельная подписка
-# sub/hard_checked + её варианты. Основная sub/default не фильтруется.
 [verify]
 enabled = false
 
-# NEW: auto-blacklist.
-# Собирает IP-адреса с явным отказом (REALITY cert error,
-# TCP connection refused) в sub/blacklist_auto.txt.
-# На следующем прогоне они пропускаются до probe (через merge с blacklist.txt).
-# auto = true  → загружать существующий файл + добавлять новые IP
-# auto = false → не загружать и не записывать (файл игнорируется)
 [blacklist]
 auto = true
+
+# Жирные подписки (2k-5k нод). Отдельный секрет FAT_SOURCES_LIST.
+# Проверяются первыми, результат склеивается с обычными.
+# auto_timeout: IP-адреса, не уложившиеся в latency-таймаут при проверке жирных
+# подписок. При следующем запуске пропускаются (только для жирных).
+# Отключение: enabled = false или отсутствие секрета FAT_SOURCES_LIST.
+[fat]
+enabled = true
