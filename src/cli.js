@@ -42,6 +42,10 @@ VERIFY:
   --no-verify             disable verify pass (override TOML [verify] enabled)
   --verify-proxy URL      verify proxy URL (repeatable); overrides env VERIFY_PROXY
 
+BLACKLIST:
+  --auto-blacklist        enable auto-blacklist (override TOML [blacklist] auto)
+  --no-auto-blacklist     disable auto-blacklist (override TOML [blacklist] auto)
+
 OUTPUT:
   --out DIR
   --dry-run
@@ -127,6 +131,8 @@ export function parse(argv) {
         if (!verifyProxiesFlagGiven) { s.verifyProxies = []; verifyProxiesFlagGiven = true; }
         s.verifyProxies.push(value('--verify-proxy')); break;
       }
+      case '--auto-blacklist': s.autoBlacklistEnabled = true; break;
+      case '--no-auto-blacklist': s.autoBlacklistEnabled = false; break;
       case '--out': s.outDir = value('--out'); break;
       case '--max-nodes': s.maxNodes = num(value('--max-nodes'), '--max-nodes'); break;
       case '--per-source': s.perSource = num(value('--per-source'), '--per-source'); break;
