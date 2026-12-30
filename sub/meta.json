@@ -8,53 +8,6 @@
       "settings": {
         "servers": [
           {
-            "address": "158.173.198.18",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇱🇺 Люксембург 2720"
-    },
-    {
-      "protocol": "hysteria",
-      "settings": {
-        "address": "82.117.87.133",
-        "port": 20010,
-        "version": 2
-      },
-      "streamSettings": {
-        "network": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "g.play2go.gay"
-        },
-        "hysteriaSettings": {
-          "version": 2,
-          "auth": "7bd7c4aa-52c4-482c-bdcc-e7380fa6b5fe"
-        },
-        "finalmask": {
-          "udp": [
-            {
-              "type": "salamander",
-              "settings": {
-                "password": "-bgbhGhG9yC-MCAQ6pJCHuycKqC7y9V5gXw_mKv8qpE"
-              }
-            }
-          ]
-        }
-      },
-      "tag": "🇨🇭 Швейцария 4085"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
             "address": "136.176.125.9",
             "port": 19999,
             "method": "aes-256-gcm",
@@ -65,7 +18,82 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇰🇿 Казахстан 7128"
+      "tag": "🇰🇿 Казахстан 2075"
+    },
+    {
+      "protocol": "hysteria",
+      "settings": {
+        "address": "31.76.27.151",
+        "port": 48295,
+        "version": 2
+      },
+      "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "31.76.27.151"
+        },
+        "hysteriaSettings": {
+          "version": 2,
+          "auth": "5wnfo81jw35128k0"
+        },
+        "finalmask": {
+          "udp": [
+            {
+              "type": "salamander",
+              "settings": {
+                "password": "141bykif4148rtll"
+              }
+            }
+          ]
+        }
+      },
+      "tag": "🇩🇪 Германия 2460"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "158.173.198.18",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇱🇺 Люксембург 4451"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "178.83.209.16",
+            "port": 52014,
+            "users": [
+              {
+                "id": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "cloudflare.com",
+          "fingerprint": "random",
+          "publicKey": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
+          "shortId": "d4b7e8c1a9f2b3e5"
+        }
+      },
+      "tag": "🇨🇭 Швейцария 8545"
     },
     {
       "protocol": "hysteria",
@@ -95,7 +123,7 @@
           ]
         }
       },
-      "tag": "🇫🇷 Франция 1071"
+      "tag": "🇫🇷 Франция 1104"
     },
     {
       "protocol": "hysteria",
@@ -115,27 +143,157 @@
           "auth": "b652305a-0c63-4527-8cb3-0ea582076124"
         }
       },
-      "tag": "🇳🇬 Нигерия 2389"
+      "tag": "🇳🇬 Нигерия 9656"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "oscar.rovzania.ir",
+            "port": 8080,
+            "users": [
+              {
+                "id": "b9745e1d-b10b-d1ef-db69-9b90067f1f8f",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "tgju.org",
+          "fingerprint": "chrome",
+          "publicKey": "VWvCT973Kwpyvyv1Lt0OvobOQOl6I3QAPRHx4xheSis",
+          "shortId": "d85b94236eb4dc50",
+          "spiderX": "/"
+        }
+      },
+      "tag": "🇫🇷 Франция 9157"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "47.87.184.48",
+            "port": 443,
+            "method": "2022-blake3-chacha20-poly1305",
+            "password": "qwIky5VjCT9N0Kg0XC2SV/oE4LLmoj2JgA679xSahxI="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇩🇪 Германия 7641"
     },
     {
       "protocol": "hysteria",
       "settings": {
-        "address": "171.22.183.158",
-        "port": 42848,
+        "address": "147.45.149.88",
+        "port": 8443,
         "version": 2
       },
       "streamSettings": {
         "network": "hysteria",
         "security": "tls",
         "tlsSettings": {
-          "serverName": "171.22.183.158"
+          "serverName": "nl.nobelchat.ru"
         },
         "hysteriaSettings": {
           "version": 2,
-          "auth": "04920673-035c-410d-94e4-5b1469d3fb6f"
+          "auth": "NL2026hy"
+        },
+        "finalmask": {
+          "udp": [
+            {
+              "type": "salamander",
+              "settings": {
+                "password": "SalamanderNL2026"
+              }
+            }
+          ]
         }
       },
-      "tag": "🇳🇱 Нидерланды 6082"
+      "tag": "🇳🇱 Нидерланды 7832"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "15.236.20.120",
+            "port": 443,
+            "users": [
+              {
+                "id": "464a5541-f5b0-436c-8a6c-10c8e1a82f32",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "www.agri-expert.fr",
+          "fingerprint": "chrome",
+          "publicKey": "YNH1q4sh1KVm9P1GcuinJJWSa9nuxyRHXASxoOnn0nI",
+          "shortId": "4a0a869ee91231a4",
+          "spiderX": "/"
+        }
+      },
+      "tag": "🇫🇷 Франция 1089"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "66.90.86.19",
+            "port": 443,
+            "users": [
+              {
+                "id": "0689d7e3-4d55-48d5-a196-08058b9dd084",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "015w.tulip-vps.biz",
+          "fingerprint": "edge",
+          "publicKey": "QtNLsoGcOxthnOtB6FwHEU5HNSr4ytOc0rUTmxNuhSM",
+          "shortId": "2851f3f2e2be3c9c"
+        }
+      },
+      "tag": "🇦🇪 ОАЭ 6397"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "202.50.253.74",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇮🇹 Италия 6410"
     },
     {
       "protocol": "vless",
@@ -167,74 +325,12 @@
           }
         }
       },
-      "tag": "🇬🇧 Великобритания 6053"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "47.87.184.48",
-            "port": 443,
-            "method": "2022-blake3-chacha20-poly1305",
-            "password": "qwIky5VjCT9N0Kg0XC2SV/oE4LLmoj2JgA679xSahxI="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇩🇪 Германия 6649"
-    },
-    {
-      "protocol": "vless",
-      "settings": {
-        "vnext": [
-          {
-            "address": "starling.antiviruses.cc",
-            "port": 443,
-            "users": [
-              {
-                "id": "9079c417-1540-4e4f-b405-e63aa4df7842",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
-              }
-            ]
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "reality",
-        "realitySettings": {
-          "serverName": "starling.antiviruses.cc",
-          "fingerprint": "firefox",
-          "publicKey": "JAnDjHKuc2biWdqqXD9nPtARVsR2oJ8DgqpTljhcfUM",
-          "shortId": "5483a67ef2a63f1a"
-        }
-      },
-      "tag": "🇩🇪 Германия 2601"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "202.50.253.74",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇮🇹 Италия 1158"
+      "tag": "🇬🇧 Великобритания 5839"
     },
     {
       "protocol": "hysteria",
       "settings": {
-        "address": "50.7.38.243",
+        "address": "promo.betust.net",
         "port": 443,
         "version": 2
       },
@@ -242,59 +338,14 @@
         "network": "hysteria",
         "security": "tls",
         "tlsSettings": {
-          "serverName": "promo.betust.net"
+          "serverName": ""
         },
         "hysteriaSettings": {
           "version": 2,
           "auth": "d4ca9415f0eac7897472e1e5b86d2e96"
         }
       },
-      "tag": "🇳🇱 Нидерланды 1351"
-    },
-    {
-      "protocol": "vless",
-      "settings": {
-        "vnext": [
-          {
-            "address": "135.106.142.215",
-            "port": 443,
-            "users": [
-              {
-                "id": "df95a849-4321-468f-afa9-fc8e4b4f7d58",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
-              }
-            ]
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "reality",
-        "realitySettings": {
-          "serverName": "ads2.yandex-dev.online",
-          "fingerprint": "firefox",
-          "publicKey": "IuvAXlAWBpeXehmEk0P-FIGTctUhny2H3UilbWWfJC0",
-          "shortId": "122218f4c1f172e4"
-        }
-      },
-      "tag": "🇷🇺 Россия 7486"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "leviko-nl8644.shopingggg.ir",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇳🇱 Нидерланды 9658"
+      "tag": "🇳🇱 Нидерланды 6399"
     },
     {
       "protocol": "hysteria",
@@ -314,35 +365,24 @@
           "auth": "d4ca9415f0eac7897472e1e5b86d2e96"
         }
       },
-      "tag": "🇳🇱 Нидерланды 4668"
+      "tag": "🇳🇱 Нидерланды 8446"
     },
     {
-      "protocol": "vless",
+      "protocol": "shadowsocks",
       "settings": {
-        "vnext": [
+        "servers": [
           {
-            "address": "66.90.86.19",
+            "address": "47.87.181.176",
             "port": 443,
-            "users": [
-              {
-                "id": "0689d7e3-4d55-48d5-a196-08058b9dd084",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
-              }
-            ]
+            "method": "2022-blake3-chacha20-poly1305",
+            "password": "qwIky5VjCT9N0Kg0XC2SV/oE4LLmoj2JgA679xSahxI="
           }
         ]
       },
       "streamSettings": {
-        "security": "reality",
-        "realitySettings": {
-          "serverName": "015w.tulip-vps.biz",
-          "fingerprint": "edge",
-          "publicKey": "QtNLsoGcOxthnOtB6FwHEU5HNSr4ytOc0rUTmxNuhSM",
-          "shortId": "2851f3f2e2be3c9c"
-        }
+        "security": "none"
       },
-      "tag": "🇦🇪 ОАЭ 3709"
+      "tag": "🇩🇪 Германия 1722"
     },
     {
       "protocol": "shadowsocks",
@@ -359,7 +399,113 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇩🇪 Германия 8845"
+      "tag": "🇩🇪 Германия 2580"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "188.208.49.9",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇺🇸 США 7626"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "85.155.149.63",
+            "port": 443,
+            "users": [
+              {
+                "id": "109bf263-84ae-4383-a535-9aa3afc41fea",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "app.meredstream.com",
+          "fingerprint": "firefox"
+        }
+      },
+      "tag": "🇭🇰 Гонконг 2684"
+    },
+    {
+      "protocol": "hysteria",
+      "settings": {
+        "address": "171.22.183.158",
+        "port": 42848,
+        "version": 2
+      },
+      "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "171.22.183.158"
+        },
+        "hysteriaSettings": {
+          "version": 2,
+          "auth": "04920673-035c-410d-94e4-5b1469d3fb6f"
+        }
+      },
+      "tag": "🇳🇱 Нидерланды 6542"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "app.mediarice.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "109bf263-84ae-4383-a535-9aa3afc41fea",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "app.mediarice.com",
+          "fingerprint": "firefox"
+        }
+      },
+      "tag": "🇸🇪 Швеция 1935"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "157.254.25.9",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇭🇰 Гонконг 1216"
     },
     {
       "protocol": "hysteria",
@@ -379,93 +525,12 @@
           "auth": "fuONZkOyTqFgecj0pfrlpP12"
         }
       },
-      "tag": "🇳🇱 Нидерланды 6359"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "47.87.181.176",
-            "port": 443,
-            "method": "2022-blake3-chacha20-poly1305",
-            "password": "qwIky5VjCT9N0Kg0XC2SV/oE4LLmoj2JgA679xSahxI="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇩🇪 Германия 2787"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "188.208.49.9",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇺🇸 США 7708"
+      "tag": "🇳🇱 Нидерланды 5469"
     },
     {
       "protocol": "hysteria",
       "settings": {
-        "address": "147.45.149.88",
-        "port": 8443,
-        "version": 2
-      },
-      "streamSettings": {
-        "network": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "nl.nobelchat.ru"
-        },
-        "hysteriaSettings": {
-          "version": 2,
-          "auth": "NL2026hy"
-        },
-        "finalmask": {
-          "udp": [
-            {
-              "type": "salamander",
-              "settings": {
-                "password": "SalamanderNL2026"
-              }
-            }
-          ]
-        }
-      },
-      "tag": "🇳🇱 Нидерланды 7366"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "157.254.25.9",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇭🇰 Гонконг 7808"
-    },
-    {
-      "protocol": "hysteria",
-      "settings": {
-        "address": "48.102.166.185",
+        "address": "50.7.38.243",
         "port": 443,
         "version": 2
       },
@@ -473,24 +538,34 @@
         "network": "hysteria",
         "security": "tls",
         "tlsSettings": {
-          "serverName": ""
+          "serverName": "promo.betust.net"
         },
         "hysteriaSettings": {
           "version": 2,
-          "auth": "aa1277571258a76e3274aa6bb30e38aa"
-        },
-        "finalmask": {
-          "udp": [
-            {
-              "type": "salamander",
-              "settings": {
-                "password": "da46afcd70aee39439c6bfdafa387235"
-              }
-            }
-          ]
+          "auth": "d4ca9415f0eac7897472e1e5b86d2e96"
         }
       },
-      "tag": "🇸🇪 Швеция 6865"
+      "tag": "🇳🇱 Нидерланды 9845"
+    },
+    {
+      "protocol": "hysteria",
+      "settings": {
+        "address": "15.204.243.106",
+        "port": 2443,
+        "version": 2
+      },
+      "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "rs5.freeguard.org"
+        },
+        "hysteriaSettings": {
+          "version": 2,
+          "auth": "b652305a-0c63-4527-8cb3-0ea582076124"
+        }
+      },
+      "tag": "🇺🇸 США 2258"
     },
     {
       "protocol": "shadowsocks",
@@ -507,7 +582,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇮🇹 Италия 7399"
+      "tag": "🇮🇹 Италия 4892"
     },
     {
       "protocol": "hysteria",
@@ -527,24 +602,7 @@
           "auth": "b652305a-0c63-4527-8cb3-0ea582076124"
         }
       },
-      "tag": "🇺🇸 США 3517"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "47.87.184.200",
-            "port": 443,
-            "method": "2022-blake3-chacha20-poly1305",
-            "password": "qwIky5VjCT9N0Kg0XC2SV/oE4LLmoj2JgA679xSahxI="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇩🇪 Германия 5264"
+      "tag": "🇺🇸 США 1830"
     },
     {
       "protocol": "shadowsocks",
@@ -561,51 +619,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇭🇰 Гонконг 5910"
-    },
-    {
-      "protocol": "vless",
-      "settings": {
-        "vnext": [
-          {
-            "address": "31.128.44.12",
-            "port": 443,
-            "users": [
-              {
-                "id": "1e367f54-d622-4122-ac71-3e277c16ad6f",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
-              }
-            ]
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "reality",
-        "realitySettings": {
-          "serverName": "spb.qone.lat",
-          "fingerprint": "firefox",
-          "publicKey": "dl-9L6kQHXz1Ok-ULLU4g7D6zAtdL7BYSYYPYo4RNBI"
-        }
-      },
-      "tag": "🇩🇪 Германия 6287"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "89.222.112.201",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇳🇱 Нидерланды 6030"
+      "tag": "🇭🇰 Гонконг 3187"
     },
     {
       "protocol": "shadowsocks",
@@ -622,18 +636,50 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 4808"
+      "tag": "🇺🇸 США 2159"
     },
     {
       "protocol": "vless",
       "settings": {
         "vnext": [
           {
-            "address": "45.9.41.8",
-            "port": 443,
+            "address": "194.87.76.123",
+            "port": 2053,
             "users": [
               {
-                "id": "2688f666-17e7-4ccb-ada8-656e5aa8774d",
+                "id": "9c28afa7-d983-4912-b301-5d31f622d8be",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "t4.stonebridge-static.com",
+          "fingerprint": "firefox",
+          "publicKey": "xsqbEP4TvC9BQgLQQjGqGK3ekmVQbhrF1LNstaE7kXA",
+          "shortId": "026483cb849ea841"
+        },
+        "grpcSettings": {
+          "serviceName": "56729e8a4469a2c8ec0fe8d4",
+          "multiMode": false
+        }
+      },
+      "tag": "🇷🇺 Россия 9220"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "194.135.24.145",
+            "port": 8446,
+            "users": [
+              {
+                "id": "fd2d497a-8aa5-4786-a0ef-5ac778d249f3",
                 "encryption": "none",
                 "flow": "xtls-rprx-vision"
               }
@@ -644,29 +690,14 @@
       "streamSettings": {
         "security": "reality",
         "realitySettings": {
-          "serverName": "api.qone.lat",
+          "serverName": "www.proserve.nl",
           "fingerprint": "firefox",
-          "publicKey": "JnMNxFTDDU7JsSQe2QGG7tnHX9S-_DG3YcyE-aPMlGM"
+          "publicKey": "GqsTslB2ay1iUS_FprIQ2lwelI5z96x_wExnU74dEgA",
+          "shortId": "cd3ade0b0177207c",
+          "spiderX": "/"
         }
       },
-      "tag": "🇳🇱 Нидерланды 9470"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "142.202.51.12",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇬🇧 Великобритания 1650"
+      "tag": "🇳🇱 Нидерланды 8076"
     },
     {
       "protocol": "shadowsocks",
@@ -683,7 +714,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 9663"
+      "tag": "🇺🇸 США 7462"
     },
     {
       "protocol": "shadowsocks",
@@ -700,7 +731,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 3929"
+      "tag": "🇺🇸 США 2938"
     },
     {
       "protocol": "shadowsocks",
@@ -717,24 +748,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 6774"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "198.244.167.90",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇬🇧 Великобритания 6358"
+      "tag": "🇺🇸 США 4222"
     },
     {
       "protocol": "shadowsocks",
@@ -751,7 +765,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 1662"
+      "tag": "🇺🇸 США 9908"
     },
     {
       "protocol": "shadowsocks",
@@ -768,24 +782,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 8934"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "35.221.149.53",
-            "port": 30354,
-            "method": "chacha20-ietf-poly1305",
-            "password": "429057462395"
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇹🇼 Тайвань 5065"
+      "tag": "🇺🇸 США 6308"
     },
     {
       "protocol": "shadowsocks",
@@ -802,7 +799,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 7394"
+      "tag": "🇺🇸 США 8687"
     },
     {
       "protocol": "shadowsocks",
@@ -819,7 +816,220 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 3407"
+      "tag": "🇺🇸 США 9338"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "198.244.167.90",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇬🇧 Великобритания 3120"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "172.252.128.36",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇺🇸 США 3967"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "217.119.143.11",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇲🇪 Черногория 2819"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "198.244.178.94",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇬🇧 Великобритания 9930"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "57.128.184.79",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇬🇧 Великобритания 5309"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "47.242.81.94",
+            "port": 52080,
+            "users": [
+              {
+                "id": "e47b9f77-60e4-4738-8d53-772b6002e146",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none",
+        "tcpSettings": {
+          "header": {
+            "type": "http",
+            "request": {
+              "method": "GET",
+              "path": [
+                "/QQqun-737805443"
+              ],
+              "headers": {
+                "Host": [
+                  "openai.com"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "tag": "🇭🇰 Гонконг 8922"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "144.31.150.19",
+            "port": 443,
+            "users": [
+              {
+                "id": "06285b43-b428-4512-9e49-715154406d4a",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "fi-outgress.cdn.msemse.ru",
+          "fingerprint": "chrome",
+          "publicKey": "9wwyOpRPvpdPCyzLiV_6HQNG8gJdpFkrw0oyS0FcCww",
+          "shortId": "56cf3d9448b626bf"
+        }
+      },
+      "tag": "🇬🇧 Великобритания 1662"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "143.246.210.245",
+            "port": 8445,
+            "users": [
+              {
+                "id": "fd2d497a-8aa5-4786-a0ef-5ac778d249f3",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "www.bouyguestelecom.fr",
+          "fingerprint": "firefox",
+          "publicKey": "-06whpO_8S6pIllqOaex5hXNs3Hr5Qy-d3VEpjNkKGQ",
+          "shortId": "e17cc0e119c309e5"
+        }
+      },
+      "tag": "🇫🇷 Франция 2232"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "leviko-nl7768.shopingggg.ir",
+            "port": 8080,
+            "method": "chacha20-ietf-poly1305",
+            "password": "k1dBOmOB4oqi7Ump37a1bQ"
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇳🇱 Нидерланды 3221"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "47.87.179.3",
+            "port": 443,
+            "method": "2022-blake3-chacha20-poly1305",
+            "password": "qwIky5VjCT9N0Kg0XC2SV/oE4LLmoj2JgA679xSahxI="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇩🇪 Германия 5690"
     },
     {
       "protocol": "vless",
@@ -848,153 +1058,7 @@
           "spiderX": "/"
         }
       },
-      "tag": "🇵🇱 Польша 1806"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "172.252.128.36",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇺🇸 США 7043"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "198.244.178.94",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇬🇧 Великобритания 8925"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "217.119.143.11",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇲🇪 Черногория 4963"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "57.128.184.79",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇬🇧 Великобритания 8739"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "47.87.179.3",
-            "port": 443,
-            "method": "2022-blake3-chacha20-poly1305",
-            "password": "qwIky5VjCT9N0Kg0XC2SV/oE4LLmoj2JgA679xSahxI="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇩🇪 Германия 7365"
-    },
-    {
-      "protocol": "vless",
-      "settings": {
-        "vnext": [
-          {
-            "address": "144.31.150.19",
-            "port": 443,
-            "users": [
-              {
-                "id": "06285b43-b428-4512-9e49-715154406d4a",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
-              }
-            ]
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "reality",
-        "realitySettings": {
-          "serverName": "fi-outgress.cdn.msemse.ru",
-          "fingerprint": "chrome",
-          "publicKey": "9wwyOpRPvpdPCyzLiV_6HQNG8gJdpFkrw0oyS0FcCww",
-          "shortId": "56cf3d9448b626bf"
-        }
-      },
-      "tag": "🇬🇧 Великобритания 6060"
-    },
-    {
-      "protocol": "vless",
-      "settings": {
-        "vnext": [
-          {
-            "address": "237fc7x.msk1.safetunn.shop",
-            "port": 443,
-            "users": [
-              {
-                "id": "90c77542-f346-49d9-b7f7-ed1d2e4627d1",
-                "encryption": "none"
-              }
-            ]
-          }
-        ]
-      },
-      "streamSettings": {
-        "network": "xhttp",
-        "security": "reality",
-        "realitySettings": {
-          "serverName": "237fc7x.msk1.safetunn.shop",
-          "fingerprint": "firefox",
-          "publicKey": "CBh8w-qypCgYApJg3qVB8V5bnR4zLSM4uJxZSm-Qjms",
-          "shortId": "14b36945a1539087",
-          "spiderX": "/"
-        },
-        "xhttpSettings": {
-          "path": "/561177456dfc",
-          "mode": "auto"
-        }
-      },
-      "tag": "🇷🇺 Россия 4860"
+      "tag": "🌐 Unknown 7923"
     },
     {
       "protocol": "shadowsocks",
@@ -1011,24 +1075,35 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇳🇱 Нидерланды 1888"
+      "tag": "🇳🇱 Нидерланды 1420"
     },
     {
-      "protocol": "shadowsocks",
+      "protocol": "vless",
       "settings": {
-        "servers": [
+        "vnext": [
           {
-            "address": "leviko-nl5524.shopingggg.ir",
-            "port": 8080,
-            "method": "chacha20-ietf-poly1305",
-            "password": "k1dBOmOB4oqi7Ump37a1bQ"
+            "address": "8.217.1.203",
+            "port": 8443,
+            "users": [
+              {
+                "id": "8b17beac-b143-447d-aa68-14cbb121a602",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
           }
         ]
       },
       "streamSettings": {
-        "security": "none"
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "www.apple.com",
+          "fingerprint": "chrome",
+          "publicKey": "74P0QFvaK6B13rHsxR_t0lqRlg4YLuORD4VaHr5Jd38",
+          "shortId": "0bf55f64"
+        }
       },
-      "tag": "🇳🇱 Нидерланды 8376"
+      "tag": "🇭🇰 Гонконг 7448"
     },
     {
       "protocol": "shadowsocks",
@@ -1045,14 +1120,14 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇳🇱 Нидерланды 5254"
+      "tag": "🇳🇱 Нидерланды 4851"
     },
     {
       "protocol": "shadowsocks",
       "settings": {
         "servers": [
           {
-            "address": "leviko-nl1768.shopingggg.ir",
+            "address": "leviko-nl5524.shopingggg.ir",
             "port": 8080,
             "method": "chacha20-ietf-poly1305",
             "password": "k1dBOmOB4oqi7Ump37a1bQ"
@@ -1062,7 +1137,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇳🇱 Нидерланды 2230"
+      "tag": "🇳🇱 Нидерланды 1645"
     },
     {
       "protocol": "vmess",
@@ -1084,7 +1159,24 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 8511"
+      "tag": "🇺🇸 США 4841"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "leviko-nl1768.shopingggg.ir",
+            "port": 8080,
+            "method": "chacha20-ietf-poly1305",
+            "password": "k1dBOmOB4oqi7Ump37a1bQ"
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇳🇱 Нидерланды 7635"
     },
     {
       "protocol": "vless",
@@ -1112,24 +1204,35 @@
           "shortId": "a1b2c3d4e5f6"
         }
       },
-      "tag": "🇬🇧 Великобритания 6992"
+      "tag": "🇬🇧 Великобритания 8851"
     },
     {
-      "protocol": "shadowsocks",
+      "protocol": "vless",
       "settings": {
-        "servers": [
+        "vnext": [
           {
-            "address": "leviko-nl6781.shopingggg.ir",
-            "port": 8080,
-            "method": "chacha20-ietf-poly1305",
-            "password": "k1dBOmOB4oqi7Ump37a1bQ"
+            "address": "95.155.131.160",
+            "port": 52014,
+            "users": [
+              {
+                "id": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
           }
         ]
       },
       "streamSettings": {
-        "security": "none"
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "cloudflare.com",
+          "fingerprint": "random",
+          "publicKey": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
+          "shortId": "d4b7e8c1a9f2b3e5"
+        }
       },
-      "tag": "🇳🇱 Нидерланды 9321"
+      "tag": "🇳🇱 Нидерланды 4555"
     },
     {
       "protocol": "shadowsocks",
@@ -1146,7 +1249,136 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇳🇱 Нидерланды 5754"
+      "tag": "🇳🇱 Нидерланды 8813"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "95.155.131.133",
+            "port": 52014,
+            "users": [
+              {
+                "id": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "cloudflare.com",
+          "fingerprint": "chrome",
+          "publicKey": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
+          "shortId": "d4b7e8c1a9f2b3e5"
+        }
+      },
+      "tag": "🇳🇱 Нидерланды 5640"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "151.115.89.11",
+            "port": 6658,
+            "users": [
+              {
+                "id": "859b7d71-a9fc-4234-8e03-42eb876a170a",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "utpn.com",
+          "fingerprint": "chrome",
+          "publicKey": "jGmjU0vrRXCnIwn0rVatYKf5ihWZhMvqidp2ceY1QAM",
+          "shortId": "8c01e365"
+        }
+      },
+      "tag": "🇵🇱 Польша 1664"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "leviko-nl6781.shopingggg.ir",
+            "port": 8080,
+            "method": "chacha20-ietf-poly1305",
+            "password": "k1dBOmOB4oqi7Ump37a1bQ"
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇳🇱 Нидерланды 9363"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "151.115.89.179",
+            "port": 7382,
+            "users": [
+              {
+                "id": "859b7d71-a9fc-4234-8e03-42eb876a170a",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "nonhr.info",
+          "fingerprint": "chrome",
+          "publicKey": "jGmjU0vrRXCnIwn0rVatYKf5ihWZhMvqidp2ceY1QAM",
+          "shortId": "8c01e365"
+        }
+      },
+      "tag": "🇵🇱 Польша 9252"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "151.115.96.26",
+            "port": 7252,
+            "users": [
+              {
+                "id": "859b7d71-a9fc-4234-8e03-42eb876a170a",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "odiome.biz",
+          "fingerprint": "chrome",
+          "publicKey": "jGmjU0vrRXCnIwn0rVatYKf5ihWZhMvqidp2ceY1QAM",
+          "shortId": "8c01e365"
+        }
+      },
+      "tag": "🇵🇱 Польша 7775"
     },
     {
       "protocol": "shadowsocks",
@@ -1163,7 +1395,90 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇳🇱 Нидерланды 3785"
+      "tag": "🇳🇱 Нидерланды 8347"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "leviko-de2826.shopingggg.ir",
+            "port": 1270,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
+      },
+      "tag": "🇩🇪 Германия 4739"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "172.99.189.190",
+            "port": 8443,
+            "users": [
+              {
+                "id": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "adfstat.yandex.ru",
+          "fingerprint": "random",
+          "publicKey": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
+          "shortId": "d4b7e8c1a9f2b3e5",
+          "spiderX": "/"
+        }
+      },
+      "tag": "🇫🇷 Франция 7917"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "167.17.64.132",
+            "port": 8443,
+            "users": [
+              {
+                "id": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "adfstat.yandex.ru",
+          "fingerprint": "random",
+          "publicKey": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
+          "shortId": "d4b7e8c1a9f2b3e5",
+          "spiderX": "/"
+        }
+      },
+      "tag": "🇫🇷 Франция 5151"
     },
     {
       "protocol": "vless",
@@ -1191,24 +1506,32 @@
           "shortId": "72970fffa25bc747"
         }
       },
-      "tag": "🇸🇪 Швеция 8519"
+      "tag": "🇸🇪 Швеция 7835"
     },
     {
-      "protocol": "shadowsocks",
+      "protocol": "vmess",
       "settings": {
-        "servers": [
+        "vnext": [
           {
-            "address": "leviko-nl6222.shopingggg.ir",
-            "port": 8080,
-            "method": "chacha20-ietf-poly1305",
-            "password": "k1dBOmOB4oqi7Ump37a1bQ"
+            "address": "leviko-fr9337.shopingggg.ir",
+            "port": 1270,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
           }
         ]
       },
       "streamSettings": {
-        "security": "none"
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
       },
-      "tag": "🇳🇱 Нидерланды 3566"
+      "tag": "🇫🇷 Франция 8292"
     },
     {
       "protocol": "shadowsocks",
@@ -1225,24 +1548,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇳🇱 Нидерланды 9253"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "leviko-nl1400.shopingggg.ir",
-            "port": 8080,
-            "method": "chacha20-ietf-poly1305",
-            "password": "oZIoA69Q8yhcQV8ka3Pa3A"
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇳🇱 Нидерланды 4273"
+      "tag": "🇳🇱 Нидерланды 4775"
     },
     {
       "protocol": "shadowsocks",
@@ -1259,7 +1565,99 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇳🇱 Нидерланды 6700"
+      "tag": "🇳🇱 Нидерланды 5101"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "leviko-nl1400.shopingggg.ir",
+            "port": 8080,
+            "method": "chacha20-ietf-poly1305",
+            "password": "oZIoA69Q8yhcQV8ka3Pa3A"
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇳🇱 Нидерланды 3168"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "leviko-gb3457.shopingggg.ir",
+            "port": 1270,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
+      },
+      "tag": "🇬🇧 Великобритания 5862"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "leviko-at9219.shopingggg.ir",
+            "port": 11371,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
+      },
+      "tag": "🇦🇹 Австрия 1122"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "66.163.123.123",
+            "port": 1270,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
+      },
+      "tag": "🇺🇸 США 2933"
     },
     {
       "protocol": "shadowsocks",
@@ -1276,41 +1674,57 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇫🇷 Франция 3854"
+      "tag": "🇫🇷 Франция 6065"
     },
     {
-      "protocol": "shadowsocks",
+      "protocol": "vmess",
       "settings": {
-        "servers": [
+        "vnext": [
           {
-            "address": "54.36.209.221",
-            "port": 22,
-            "method": "chacha20-ietf-poly1305",
-            "password": "rvwD6ST56X0IqCVxinkkz7"
+            "address": "leviko-de5285.shopingggg.ir",
+            "port": 1270,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
           }
         ]
       },
       "streamSettings": {
-        "security": "none"
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
       },
-      "tag": "🇫🇷 Франция 8014"
+      "tag": "🇩🇪 Германия 3061"
     },
     {
-      "protocol": "shadowsocks",
+      "protocol": "vmess",
       "settings": {
-        "servers": [
+        "vnext": [
           {
-            "address": "216.106.178.79",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+            "address": "64.204.147.60",
+            "port": 11371,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
           }
         ]
       },
       "streamSettings": {
-        "security": "none"
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
       },
-      "tag": "🇺🇸 США 4753"
+      "tag": "🇩🇪 Германия 4352"
     },
     {
       "protocol": "shadowsocks",
@@ -1327,7 +1741,75 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 6608"
+      "tag": "🇺🇸 США 2827"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "54.36.209.221",
+            "port": 22,
+            "method": "chacha20-ietf-poly1305",
+            "password": "rvwD6ST56X0IqCVxinkkz7"
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇫🇷 Франция 5447"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "149.40.57.134",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇺🇸 США 3723"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "216.106.178.79",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇺🇸 США 4242"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "193.29.139.168",
+            "port": 8080,
+            "method": "chacha20-ietf-poly1305",
+            "password": "QCXDxuDlTTMD7jtgHUjIoj"
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇳🇱 Нидерланды 8984"
     },
     {
       "protocol": "vmess",
@@ -1353,41 +1835,7 @@
           "path": "/"
         }
       },
-      "tag": "🇺🇸 США 7132"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "193.29.139.168",
-            "port": 8080,
-            "method": "chacha20-ietf-poly1305",
-            "password": "QCXDxuDlTTMD7jtgHUjIoj"
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇳🇱 Нидерланды 5403"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "149.40.57.134",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇺🇸 США 8375"
+      "tag": "🇺🇸 США 2928"
     },
     {
       "protocol": "shadowsocks",
@@ -1404,7 +1852,57 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇫🇷 Франция 2580"
+      "tag": "🇫🇷 Франция 2248"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "216.106.178.233",
+            "port": 1270,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
+      },
+      "tag": "🇺🇸 США 2262"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "68.67.199.251",
+            "port": 1270,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
+      },
+      "tag": "🇺🇸 США 3687"
     },
     {
       "protocol": "shadowsocks",
@@ -1421,24 +1919,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇳🇱 Нидерланды 2059"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "108.181.121.170",
-            "port": 443,
-            "method": "chacha20-ietf-poly1305",
-            "password": "qItG8SueYQcP"
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇪🇸 Испания 5633"
+      "tag": "🇳🇱 Нидерланды 3631"
     },
     {
       "protocol": "shadowsocks",
@@ -1455,7 +1936,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 6605"
+      "tag": "🇺🇸 США 9272"
     },
     {
       "protocol": "shadowsocks",
@@ -1472,41 +1953,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 6036"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "108.130.116.227",
-            "port": 443,
-            "method": "2022-blake3-chacha20-poly1305",
-            "password": "JT2I/ehYTjSdyuy6FCYeoGStYCLm9npTQhgTZnpOqRw="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇩🇪 Германия 5565"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "193.108.118.102",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇩🇪 Германия 5008"
+      "tag": "🇺🇸 США 5776"
     },
     {
       "protocol": "shadowsocks",
@@ -1523,41 +1970,58 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 6746"
+      "tag": "🇺🇸 США 9226"
     },
     {
       "protocol": "shadowsocks",
       "settings": {
         "servers": [
           {
-            "address": "172.111.36.156",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+            "address": "108.181.121.170",
+            "port": 443,
+            "method": "chacha20-ietf-poly1305",
+            "password": "qItG8SueYQcP"
           }
         ]
       },
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 2785"
+      "tag": "🇪🇸 Испания 8994"
     },
     {
       "protocol": "shadowsocks",
       "settings": {
         "servers": [
           {
-            "address": "198.244.213.46",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+            "address": "108.130.116.227",
+            "port": 443,
+            "method": "2022-blake3-chacha20-poly1305",
+            "password": "JT2I/ehYTjSdyuy6FCYeoGStYCLm9npTQhgTZnpOqRw="
           }
         ]
       },
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇬🇧 Великобритания 2656"
+      "tag": "🇩🇪 Германия 1999"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "34.245.145.19",
+            "port": 443,
+            "method": "2022-blake3-chacha20-poly1305",
+            "password": "mSWFe+EQZHV6hoiALEeGn/8fA3LWPy/3KbOAgLZYy10="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇩🇪 Германия 6094"
     },
     {
       "protocol": "shadowsocks",
@@ -1574,7 +2038,131 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 3365"
+      "tag": "🇺🇸 США 5326"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "172.111.36.156",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇺🇸 США 1396"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "arubcheck2.footballfantasyforum.com",
+            "port": 8443,
+            "users": [
+              {
+                "id": "01446051-b2fc-4f3d-a85c-7c211e6d5da9",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": ""
+        }
+      },
+      "tag": "🇨🇿 Чехия 4904"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "193.108.118.102",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇩🇪 Германия 4895"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "198.244.213.46",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇬🇧 Великобритания 9311"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "169.197.141.95",
+            "port": 1270,
+            "users": [
+              {
+                "id": "5c040f1d-45db-43bd-8d46-e4950e433735",
+                "alterId": 0,
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "xmfhlpy.com"
+        }
+      },
+      "tag": "🇺🇸 США 4136"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "v5p.sabermusic.ir",
+            "port": 443,
+            "users": [
+              {
+                "id": "eaeb9077-b90c-45e3-a52c-da847f5f86d7",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": ""
+        }
+      },
+      "tag": "🇹🇯 Таджикистан 7467"
     },
     {
       "protocol": "shadowsocks",
@@ -1591,7 +2179,7 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇩🇪 Германия 5137"
+      "tag": "🇩🇪 Германия 2661"
     },
     {
       "protocol": "vmess",
@@ -1620,109 +2208,7 @@
           }
         }
       },
-      "tag": "🇵🇱 Польша 8496"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "91.134.35.106",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇫🇷 Франция 2959"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "66.163.122.95",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇺🇸 США 2462"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "57.128.141.208",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇬🇧 Великобритания 1685"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "46.105.222.156",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇫🇷 Франция 4461"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "198.244.202.121",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇬🇧 Великобритания 6607"
-    },
-    {
-      "protocol": "shadowsocks",
-      "settings": {
-        "servers": [
-          {
-            "address": "198.244.178.215",
-            "port": 19999,
-            "method": "aes-256-gcm",
-            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
-          }
-        ]
-      },
-      "streamSettings": {
-        "security": "none"
-      },
-      "tag": "🇬🇧 Великобритания 5223"
+      "tag": "🇵🇱 Польша 7353"
     },
     {
       "protocol": "shadowsocks",
@@ -1739,7 +2225,131 @@
       "streamSettings": {
         "security": "none"
       },
-      "tag": "🇺🇸 США 1138"
+      "tag": "🇺🇸 США 1061"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "66.163.122.95",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇺🇸 США 8035"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "67.220.95.3",
+            "port": 18000,
+            "users": [
+              {
+                "id": "f8c8dc3d-0d37-46b0-8b34-a7232882fcfe",
+                "alterId": 0,
+                "security": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🌐 Unknown 8870"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "91.134.35.106",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇫🇷 Франция 4599"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "57.128.141.208",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇬🇧 Великобритания 2761"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "198.244.202.121",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇬🇧 Великобритания 9639"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "198.244.178.215",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇬🇧 Великобритания 5655"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "46.105.222.156",
+            "port": 19999,
+            "method": "aes-256-gcm",
+            "password": "ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4="
+          }
+        ]
+      },
+      "streamSettings": {
+        "security": "none"
+      },
+      "tag": "🇫🇷 Франция 3303"
     },
     {
       "tag": "direct",
